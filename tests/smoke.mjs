@@ -1,0 +1,166 @@
+// Headless smoke test: boots the dev server, drives the game through its states
+// and fails on any console/page error. Run with: npm test
+import { createServer } from 'vite';
+import puppeteer from 'puppeteer-core';
+import { mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const shots = process.env.SHOTS_DIR || path.join(root, 'tests', 'shots');
+mkdirSync(shots, { recursive: true });
+
+const CHROME = [
+  process.env.CHROME_PATH,
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+].find(Boolean);
+
+const server = await createServer({ root, logLevel: 'error', server: { port: 5199, strictPort: true } });
+await server.listen();
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
+const errors = [];
+let failed = false;
+const check = (cond, msg) => {
+  if (!cond) {
+    failed = true;
+    console.error('FAIL:', msg);
+  } else console.log('ok  :', msg);
+};
+
+try {
+  const page = await browser.newPage();
+  await page.setViewport({ width: 390, height: 780, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error' || m.type() === 'warning') errors.push(`console.${m.type()}: ${m.text()}`);
+  });
+  await page.goto('http://localhost:5199/', { waitUntil: 'load' });
+  await page.waitForFunction('window.__game');
+  const G = (expr) => page.evaluate(`(() => { const g = window.__game, w = g.world; return ${expr}; })()`);
+  const shot = (n) => page.screenshot({ path: path.join(shots, n + '.png') });
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  await sleep(600);
+  await shot('01-menu');
+  check((await G('g.state')) === 'menu', 'starts on menu');
+
+  await page.click('.menu .btn.big');
+  await sleep(300);
+  check((await G('g.state')) === 'playing', 'Play starts the game');
+  // touch drag
+  const cdp = await page.createCDPSession();
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y: 600 }] });
+  for (let i = 0; i < 10; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 195 - i * 12, y: 600 }] });
+    await sleep(30);
+  }
+  const x0 = await G('w.player.x');
+  check(x0 < 170, `touch drag moves the ship left (x=${x0.toFixed(0)})`);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await sleep(2600);
+  await shot('02-level1');
+  check((await G('w.enemies.active.length')) > 0, 'enemies spawned');
+  check((await G('w.bullets.active.length')) > 0, 'player bullets firing');
+
+  // keyboard
+  await page.keyboard.down('d');
+  await sleep(400);
+  await page.keyboard.up('d');
+  check((await G('w.player.x')) > x0 + 40, 'D key moves ship right');
+
+  // pause / resume
+  await page.keyboard.press('p');
+  check((await G('g.state')) === 'paused', 'P pauses');
+  await shot('03-pause');
+  await page.click('.panel:not(.hidden) .btn.primary');
+  check((await G('g.state')) === 'playing', 'Resume works');
+
+  // play a level with an autopilot that tracks the nearest enemy
+  const autopilot = async (ms) => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < ms) {
+      await page.evaluate(`(() => { const w = window.__game.world; let best = null;
+        for (const e of w.enemies.active) if (!best || e.y > best.y) best = e;
+        const inp = window.__game.input; inp.axis = 0; inp.targetX = best ? best.x : 180; w.player.invuln = 5; })()`);
+      await sleep(100);
+    }
+  };
+  await autopilot(9000);
+  await shot('04-combat');
+  check((await G('w.kills')) > 5, `autopilot kills enemies (kills=${await G('w.kills')})`);
+  check((await G('w.coins')) > 0, `coins collected (${await G('w.coins')})`);
+
+  // each formation visual
+  for (const k of ['circle', 'arc', 'spiral', 'wave', 'v', 'random', 'line']) {
+    await page.evaluate(`(() => { const w = window.__game.world; w.enemies.clear(); w.formations.length = 0; w.levels.waveIndex = 99; w.spawnFormation('${k}', 14); })()`);
+    await sleep(2800);
+    await shot('f-' + k);
+    check((await G('w.enemyCount')) > 3, `formation ${k} spawns`);
+  }
+
+  // power-ups
+  await page.evaluate(`(() => { const w = window.__game.world; for (const k of ['rapid','double','shield','coinx','damage']) w.applyPowerup(k); w.player.hp = 2; w.applyPowerup('health'); })()`);
+  await sleep(500);
+  await shot('05-powerups');
+  check((await G('w.player.hp')) === 3, 'health power-up works');
+
+  // level completion -> next level screen
+  await page.evaluate(`(() => { const w = window.__game.world; w.enemies.clear(); w.formations.length = 0; w.levels.waveIndex = 99; })()`);
+  await sleep(2200);
+  check((await G('g.state')) === 'levelcomplete', 'level completes');
+  await shot('06-levelcomplete');
+  await page.click('.panel:not(.hidden) .btn.primary');
+  check((await G('w.level')) === 2, 'next level starts');
+
+  // boss stage
+  await page.evaluate(`(() => { const g = window.__game; g.world.startLevel(5); g.banner = null; })()`);
+  await sleep(500);
+  await page.evaluate(`(() => { const w = window.__game.world; w.levels.waveIndex = 99; w.levels.delay = 0; w.player.hp = 5; })()`);
+  await sleep(1500);
+  check((await G('g.state')) === 'bossIntro', 'boss warning state');
+  await shot('07-boss-warning');
+  await sleep(2500);
+  check((await G('g.state')) === 'boss' && (await G('!!w.boss')), 'boss battle begins');
+  for (let phase = 0; phase < 3; phase++) {
+    await page.evaluate(`(() => { const w = window.__game.world; w.player.invuln = 99; w.player.x = 20; window.__game.input.targetX = 20; if (w.boss) w.boss.hp = w.boss.maxHp * [0.9, 0.5, 0.3][${phase}]; })()`);
+    await sleep(3500);
+    await shot('08-boss-phase' + (phase + 1));
+  }
+  await page.evaluate(`(() => { const w = window.__game.world; w.player.invuln = 99; w.damageEnemy(w.boss, 1e9, w.boss.x, w.boss.y); })()`);
+  await sleep(6000);
+  check((await G('g.state')) === 'levelcomplete', 'boss defeat completes level');
+  await shot('09-boss-defeated');
+
+  // game over
+  await page.evaluate(`(() => { const g = window.__game; g.nextLevel(); g.world.player.invuln = 0; g.world.player.hp = 1; g.world.hurtPlayer(); })()`);
+  await sleep(2400);
+  check((await G('g.state')) === 'gameover', 'game over reached');
+  await shot('10-gameover');
+  await page.click('.panel:not(.hidden) .btn.secondary');
+  await sleep(300);
+  check((await G('g.state')) === 'menu', 'back to main menu');
+  const saved = await page.evaluate('JSON.parse(localStorage.getItem("nova-rift:v1"))');
+  check(saved && saved.highScore > 0 && saved.totalCoins > 0 && saved.bestLevel >= 5, `progress saved ${JSON.stringify(saved)}`);
+
+  // victory screen
+  await page.evaluate(`(() => { const g = window.__game; g.play(); g.world.startLevel(20); g.world.levels.waveIndex = 99; g.world.levels.bossDefeated = true; })()`);
+  await sleep(2500);
+  check((await G('g.state')) === 'victory', 'victory reached');
+  await shot('11-victory');
+
+  // settings
+  await page.evaluate('window.__game.toMenu()');
+  await sleep(400);
+  await page.click('.menu .btn.secondary');
+  await sleep(400);
+  await shot('12-settings');
+  check(errors.length === 0, 'no console errors: ' + errors.join(' | '));
+} catch (e) {
+  failed = true;
+  console.error('Test crashed:', e);
+} finally {
+  await browser.close();
+  await server.close();
+}
+process.exit(failed ? 1 : 0);

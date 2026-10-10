@@ -2,7 +2,12 @@
 export const W = 360;
 export const H = 640;
 
-export const MAX_LEVEL = 20;
+export const MAX_LEVEL = 10000;
+
+/** Difficulty ramps linearly to level 40, then grows with sqrt so 10,000 levels stay playable. */
+export const hpScaleFor = (L) => (L <= 40 ? 1 + 0.25 * (L - 1) : 10.75 * Math.sqrt(L / 40));
+/** Level used for speed-type scaling (bullet speed, fire rate) - capped to keep things dodgeable. */
+export const tierOf = (L) => Math.min(L, 40);
 export const BOSS_EVERY = 5;
 
 export const PLAYER = {

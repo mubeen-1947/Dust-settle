@@ -220,6 +220,8 @@ body {
 .logo-sub { font-size: calc(11 * var(--u)); letter-spacing: 0.4em; color: var(--muted); margin-top: calc(6 * var(--u)); padding-left: 0.4em; }
 @keyframes float { 50% { transform: translateY(calc(-6 * var(--u))); } }
 .stats { width: 82%; }
+.btn.gone { display: none; }
+.menu .btn.secondary:not(.gone) { width: 82%; }
 .btn-row { display: flex; gap: calc(10 * var(--u)); width: 82%; }
 .btn-row .btn { flex: 1; padding: 0 calc(8 * var(--u)); font-size: calc(13 * var(--u)); }
 .menu { padding-bottom: calc(110 * var(--u)); }

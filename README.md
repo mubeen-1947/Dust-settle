@@ -43,7 +43,7 @@ src/
 
 ## Gameplay
 
-- 20 levels; a boss every 5th level (3 attack phases). Each level raises enemy HP, speed and count and unlocks new formations (line, circle, arc, V, wave, spiral, random, boss ring).
+- 10,000 levels; a boss every 5th level (3 attack phases). Enemy HP ramps linearly to level 40 and then with sqrt (the ship's damage scales with it), while bullet/fire speed is capped at level 40 so it stays dodgeable. Reaching level 10,000 shows the Victory screen. The menu offers "Continue" from your best 5-level checkpoint. New formations unlock as levels rise (line, circle, arc, V, wave, spiral, random, boss ring).
 - Weapon level (shown bottom-left) rises as you progress.
 - Power-ups: Rapid Fire, Double Shot, Shield, Health, Coin Multiplier, Damage Boost.
 - Combo multiplier for chained kills; coins magnetise toward the ship.

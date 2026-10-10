@@ -1,5 +1,5 @@
 import { W, H } from '../config.js';
-import { clamp } from '../core/math.js';
+import { clamp, fmt } from '../core/math.js';
 import { buildSprites } from './Sprites.js';
 import { Background } from './Background.js';
 import { Hud, outlinedText } from './Hud.js';
@@ -157,9 +157,10 @@ export class Renderer {
         ctx.globalAlpha = 1;
         ctx.globalCompositeOperation = 'source-over';
       } else {
-        const hp = Math.ceil(e.hp);
-        const size = e.type === 'heavy' ? 19 : hp > 99 ? 12 : 15;
-        outlinedText(ctx, String(hp), e.x, e.y + (e.type === 'dart' ? -2 : e.type === 'heavy' ? -4 : -2), size, '#ffffff', 800);
+        const hp = fmt(e.hp);
+        const base = e.type === 'heavy' ? 19 : 15;
+        const size = hp.length >= 5 ? base - 6 : hp.length === 4 ? base - 4 : hp.length === 3 ? base - 2 : base;
+        outlinedText(ctx, hp, e.x, e.y + (e.type === 'dart' ? -2 : e.type === 'heavy' ? -4 : -2), size, '#ffffff', 800);
       }
     }
   }

@@ -1,4 +1,4 @@
-import { W, H, PLAYER, ENEMY_TYPES, POWERUPS, POWERUP_KEYS, BOSS_EVERY } from '../config.js';
+import { W, H, PLAYER, ENEMY_TYPES, POWERUPS, POWERUP_KEYS, BOSS_EVERY, hpScaleFor, tierOf } from '../config.js';
 import { Pool } from '../core/Pool.js';
 import { clamp, rand, pick, damp } from '../core/math.js';
 import { Player } from '../entities/Player.js';
@@ -78,7 +78,7 @@ export class World {
   }
 
   get hpScale() {
-    return 1 + 0.25 * (this.level - 1);
+    return hpScaleFor(this.level);
   }
 
   get speedScale() {
@@ -116,7 +116,7 @@ export class World {
     e.rx = def.rx;
     e.ry = def.ry;
     e.maxHp = e.hp = Math.max(1, Math.round(def.hp * this.hpScale * rand(0.92, 1.08)));
-    e.fireTimer = rand(2, 5) / (1 + this.level * 0.05);
+    e.fireTimer = rand(2, 5) / (1 + tierOf(this.level) * 0.05);
     e.diveTimer = def.dives && this.level >= 2 ? rand(5, 11) : 1e9;
     return e;
   }
@@ -133,7 +133,7 @@ export class World {
       ang: 0,
       t: 0,
       alive: 0,
-      drift: Math.min(22, 5 + this.level * 1.1),
+      drift: Math.min(22, 5 + tierOf(this.level) * 1.1),
       ...gen.motion,
     };
     f.omega *= this.speedScale;
@@ -236,7 +236,7 @@ export class World {
     let streams = [1, 2, 2, 3, 3][lv - 1];
     if (this.buffs.double > 0) streams = Math.min(6, streams + 2);
     const boosted = this.buffs.damage > 0;
-    const dmg = Math.ceil((2 + lv) * (boosted ? 1.7 : 1));
+    const dmg = Math.ceil((2 + lv) * (1 + (this.hpScale - 1) * 0.35) * (boosted ? 1.7 : 1));
     const mid = (streams - 1) / 2;
     for (let i = 0; i < streams; i++) {
       const b = this.bullets.get();
@@ -295,7 +295,7 @@ export class World {
           this.detach(e);
           e.mode = 'dive';
           const a = this.aimAngle(e.x, e.y);
-          const sp = 190 + this.level * 8;
+          const sp = 190 + tierOf(this.level) * 8;
           e.vx = Math.cos(a) * sp;
           e.vy = Math.sin(a) * sp * 1.2;
         }
@@ -308,9 +308,9 @@ export class World {
       if (e.def.shoots && this.level >= 2 && e.y > 30 && e.y < 380 && p.alive) {
         e.fireTimer -= dt;
         if (e.fireTimer <= 0) {
-          e.fireTimer = rand(3, 6.5) / (1 + this.level * 0.05);
+          e.fireTimer = rand(3, 6.5) / (1 + tierOf(this.level) * 0.05);
           const a = this.aimAngle(e.x, e.y);
-          const sp = 160 + this.level * 5;
+          const sp = 160 + tierOf(this.level) * 5;
           if (e.type === 'heavy' && this.level >= 6) {
             for (let k = -1; k <= 1; k++) this.spawnEnemyBullet(e.x, e.y + 14, a + k * 0.22, sp, 1);
           } else this.spawnEnemyBullet(e.x, e.y + 12, a, sp, e.type === 'heavy' ? 1 : 0);
@@ -461,7 +461,7 @@ export class World {
       this.score += Math.round(5000 * (this.level / BOSS_EVERY));
       this.kills++;
       this.levelKills++;
-      this.dropCoins(b.x, b.y, 40 + this.level * 2, 140);
+      this.dropCoins(b.x, b.y, Math.min(70, 40 + tierOf(this.level) * 2), 140);
       this.dropPowerup(b.x, b.y);
       b.active = false;
       this.boss = null;

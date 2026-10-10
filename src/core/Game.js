@@ -26,6 +26,7 @@ export class Game {
     });
     this.ui = new UI(stage, {
       play: () => this.play(),
+      continueRun: () => this.play(this.checkpoint()),
       resume: () => this.resume(),
       pause: () => this.pause(),
       restart: () => this.restart(),
@@ -164,13 +165,18 @@ export class Game {
   }
 
   // ------------------------------------------------------------ transitions
-  play() {
+  /** Start a run at `level` (checkpoints are every BOSS_EVERY levels). */
+  play(level = 1) {
     this.onGesture();
     this.audio.play('click');
     this.bankProgress();
     this.world.startRun();
     this.runBanked = false;
-    this.beginLevel(1);
+    this.beginLevel(level);
+  }
+
+  checkpoint() {
+    return Math.floor((this.storage.data.bestLevel - 1) / BOSS_EVERY) * BOSS_EVERY + 1;
   }
 
   restart() {

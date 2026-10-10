@@ -1,5 +1,5 @@
 import { W, POWERUPS } from '../config.js';
-import { clamp } from '../core/math.js';
+import { clamp, fmt } from '../core/math.js';
 
 const FONT = 'Inter, system-ui, sans-serif';
 const CARD_R = 15;
@@ -128,7 +128,7 @@ export class Hud {
       ctx.beginPath();
       ctx.roundRect(bx, 104, bw, 16, 8);
       ctx.stroke();
-      outlinedText(ctx, `DREADNOUGHT  ${Math.ceil(boss.hp)} / ${boss.maxHp}`, W / 2, 112.5, 10, '#fff', 800);
+      outlinedText(ctx, `DREADNOUGHT  ${fmt(boss.hp)} / ${fmt(boss.maxHp)}`, W / 2, 112.5, 10, '#fff', 800);
     }
 
     // --- power-up chips

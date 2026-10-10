@@ -1,4 +1,4 @@
-import { W } from '../config.js';
+import { W, hpScaleFor, tierOf } from '../config.js';
 
 const HOVER_Y = 150;
 
@@ -14,7 +14,7 @@ export function createBoss(world) {
   b.ry = 44;
   b.x = W / 2;
   b.y = -90;
-  b.maxHp = b.hp = Math.round(1200 * (1 + 0.8 * (world.level / 5 - 1)));
+  b.maxHp = b.hp = Math.round(1200 * (1 + 0.8 * (hpScaleFor(world.level) - 2)));
   b.phase = 1;
   b.fireTimer = 2.2;
   b.altTimer = 4;
@@ -52,7 +52,7 @@ export function updateBoss(world, b, dt) {
   b.fireTimer -= dt;
   const aim = world.aimAngle(b.x, b.y + 30);
   const down = Math.PI / 2;
-  const L = world.level;
+  const L = tierOf(world.level);
   const sp = 150 + L * 3;
 
   if (ph === 1) {

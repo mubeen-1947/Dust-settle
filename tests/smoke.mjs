@@ -143,8 +143,18 @@ try {
   const saved = await page.evaluate('JSON.parse(localStorage.getItem("nova-rift:v1"))');
   check(saved && saved.highScore > 0 && saved.totalCoins > 0 && saved.bestLevel >= 5, `progress saved ${JSON.stringify(saved)}`);
 
+  // continue button + high-level balance
+  check((await page.evaluate('document.querySelector(".menu .btn.secondary:not(.gone)").textContent')).startsWith("Continue"), "menu offers Continue from checkpoint");
+  await page.evaluate('window.__game.play(5000)');
+  await sleep(2600);
+  const hi = await G("({ lvl: w.level, hits: Math.ceil(w.enemies.active.filter(e=>!e.isBoss)[0]?.maxHp / Math.ceil((2+w.player.weaponLevel)*(1+(w.hpScale-1)*0.35))), maxHp: Math.max(0,...w.enemies.active.map(e=>e.maxHp)) })");
+  check(hi.lvl === 5000 && hi.hits >= 1 && hi.hits <= 8, "level 5000 hits-to-kill sane: " + JSON.stringify(hi));
+  await autopilot(5000);
+  await shot("13-level5000");
+  check((await G("w.kills")) > 0, "level 5000 is killable (kills=" + (await G("w.kills")) + ")");
+
   // victory screen
-  await page.evaluate(`(() => { const g = window.__game; g.play(); g.world.startLevel(20); g.world.levels.waveIndex = 99; g.world.levels.bossDefeated = true; })()`);
+  await page.evaluate(`(() => { const g = window.__game; g.play(); g.world.startLevel(10000); g.world.levels.waveIndex = 99; g.world.levels.bossDefeated = true; })()`);
   await sleep(2500);
   check((await G('g.state')) === 'victory', 'victory reached');
   await shot('11-victory');

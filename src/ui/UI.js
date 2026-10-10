@@ -99,12 +99,13 @@ export class UI {
     };
     for (const k in this.menuStats) stats.appendChild(this.menuStats[k].row);
     const play = button('PLAY', 'primary big', () => this.hd.play());
+    this.continueBtn = button('', 'secondary', () => this.hd.continueRun());
     const row = h('div', 'btn-row');
     row.append(
       button('Settings', 'secondary', () => this.openSettings()),
       (this.menuMute = button('', 'secondary', () => this.hd.toggleMute())),
     );
-    el.append(logo, stats, play, row);
+    el.append(logo, stats, play, this.continueBtn, row);
     this.mount('menu', el);
     this.menuPlay = play;
   }
@@ -194,7 +195,10 @@ export class UI {
   // ------------------------------------------------------------ data
   setMenuStats(d) {
     this.menuStats.score.v.textContent = d.highScore.toLocaleString('en-US');
-    this.menuStats.level.v.textContent = String(d.bestLevel);
+    this.menuStats.level.v.textContent = d.bestLevel.toLocaleString('en-US') + ' / 10,000';
+    const cp = Math.floor((d.bestLevel - 1) / 5) * 5 + 1;
+    this.continueBtn.textContent = `Continue from Level ${cp.toLocaleString('en-US')}`;
+    this.continueBtn.classList.toggle('gone', cp <= 1);
     this.menuStats.coins.v.textContent = d.totalCoins.toLocaleString('en-US');
   }
 

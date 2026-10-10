@@ -1,0 +1,50 @@
+# Nova Rift
+
+A polished vertical space-shooter for mobile and desktop, built with vanilla JS (ES modules), Canvas 2D and Vite. All graphics are drawn procedurally and all audio is synthesized with WebAudio, so there are no external assets.
+
+## Run
+
+```bash
+npm install
+npm run dev      # dev server
+npm run build    # production build in dist/
+npm test         # headless-Chrome smoke test (needs Chrome or Edge installed)
+```
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| Mouse / touch drag | Move the ship (touch uses relative drag so your finger never hides it) |
+| A / D, Arrow keys | Move |
+| P / Esc | Pause |
+
+The ship auto-fires; power-ups drop from enemies.
+
+## Architecture
+
+```
+src/
+  config.js            tuning constants (resolution 360x640, enemy defs, power-ups)
+  main.js              entry point
+  core/                Game (state machine + loop), Storage (validated localStorage), Pool, math
+  systems/             World (rules), LevelManager (waves), Formations, BossAI, Collision (spatial grid), Effects
+  entities/            plain data classes: Player, Enemy, Projectile, Pickup, Particle
+  render/              Renderer, Sprites (procedural art), Background (parallax), Hud
+  input/               InputController (mouse, touch, keyboard)
+  audio/               AudioManager (synth SFX + generative music)
+  ui/                  UI (DOM menus built with textContent only)
+```
+
+- Game logic (`systems/`) never touches the DOM or canvas; rendering never mutates state.
+- Fixed logical resolution scaled to the window with DPR (capped at 2); delta-time clamped to 50 ms.
+- Bullets, enemies, pickups and particles are pooled; enemy hit-testing uses a spatial hash.
+- Listeners use an `AbortController` and are removed in `Game.destroy()`.
+
+## Gameplay
+
+- 20 levels; a boss every 5th level (3 attack phases). Each level raises enemy HP, speed and count and unlocks new formations (line, circle, arc, V, wave, spiral, random, boss ring).
+- Weapon level (shown bottom-left) rises as you progress.
+- Power-ups: Rapid Fire, Double Shot, Shield, Health, Coin Multiplier, Damage Boost.
+- Combo multiplier for chained kills; coins magnetise toward the ship.
+- Saved locally (non-sensitive): high score, best level, total coins, settings.

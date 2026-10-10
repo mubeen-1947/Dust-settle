@@ -1,0 +1,290 @@
+import { MAX_LEVEL, BOSS_EVERY } from '../config.js';
+import { Storage } from './Storage.js';
+import { Effects } from '../systems/Effects.js';
+import { World } from '../systems/World.js';
+import { Renderer } from '../render/Renderer.js';
+import { InputController } from '../input/InputController.js';
+import { AudioManager } from '../audio/AudioManager.js';
+import { UI } from '../ui/UI.js';
+
+const PLAY_STATES = new Set(['playing', 'bossIntro', 'boss']);
+const MAX_DT = 0.05;
+
+/** Orchestrates the state machine, the game loop and all subsystems. */
+export class Game {
+  constructor(canvas, stage) {
+    this.ac = new AbortController();
+    this.storage = new Storage();
+    this.audio = new AudioManager(this.storage.settings);
+    this.fx = new Effects();
+    this.fx.shakeEnabled = this.storage.settings.shake;
+    this.world = new World(this.fx, this.audio);
+    this.renderer = new Renderer(canvas, stage);
+    this.input = new InputController(canvas, () => this.world.player.x, {
+      gesture: () => this.onGesture(),
+      pause: () => (this.state === 'paused' ? this.resume() : this.pause()),
+    });
+    this.ui = new UI(stage, {
+      play: () => this.play(),
+      resume: () => this.resume(),
+      pause: () => this.pause(),
+      restart: () => this.restart(),
+      menu: () => this.toMenu(),
+      next: () => this.nextLevel(),
+      toggleMute: () => this.toggleMute(),
+      setting: (k, v) => this.setSetting(k, v),
+      resetProgress: () => this.resetProgress(),
+    });
+
+    this.state = 'menu';
+    this.prevState = 'menu';
+    this.banner = null;
+    this.introTimer = 0;
+    this.runBanked = true;
+    this.audioReady = false;
+    this.raf = 0;
+    this.last = 0;
+    this.frame = this.frame.bind(this);
+
+    const w = this.world;
+    w.events.levelComplete = () => this.onLevelComplete();
+    w.events.gameOver = () => this.onGameOver();
+    w.events.bossWarning = () => this.onBossWarning();
+
+    const opt = { signal: this.ac.signal };
+    window.addEventListener('resize', () => this.renderer.resize(), opt);
+    window.addEventListener('orientationchange', () => setTimeout(() => this.renderer.resize(), 120), opt);
+    window.addEventListener('blur', () => this.pause(), opt);
+    window.addEventListener('pagehide', () => this.bankProgress(), opt);
+    document.addEventListener(
+      'visibilitychange',
+      () => {
+        if (document.hidden) {
+          this.pause();
+          this.audio.suspend();
+          this.storage.save();
+        } else if (this.state !== 'paused') this.audio.resume();
+      },
+      opt,
+    );
+
+    this.ui.syncSettings(this.storage.settings);
+    this.ui.setMenuStats(this.storage.data);
+    this.ui.show('menu');
+  }
+
+  start() {
+    this.last = performance.now();
+    this.raf = requestAnimationFrame(this.frame);
+  }
+
+  destroy() {
+    cancelAnimationFrame(this.raf);
+    this.ac.abort();
+    this.input.destroy();
+    this.audio.destroy();
+  }
+
+  // ------------------------------------------------------------ loop
+  frame(now) {
+    this.raf = requestAnimationFrame(this.frame);
+    const dt = Math.min(MAX_DT, Math.max(0, (now - this.last) / 1000));
+    this.last = now;
+    this.update(dt);
+    this.render();
+  }
+
+  update(dt) {
+    const s = this.state;
+    if (s === 'paused') return;
+    this.renderer.update(dt);
+    if (PLAY_STATES.has(s)) {
+      this.world.update(dt, this.input);
+      if (this.banner) {
+        this.banner.t += dt;
+        if (this.banner.t >= this.banner.dur) this.banner = null;
+      }
+      if (s === 'bossIntro') {
+        this.introTimer -= dt;
+        if (this.introTimer <= 0) {
+          this.world.levels.beginBoss();
+          this.state = 'boss';
+        }
+      }
+    } else {
+      this.world.updateIdle(dt);
+    }
+  }
+
+  render() {
+    const s = this.state;
+    this.renderer.render({
+      world: this.world,
+      mode: s === 'menu' ? 'menu' : 'play',
+      banner: this.banner && { title: this.banner.title, sub: this.banner.sub, k: this.banner.t / this.banner.dur },
+      warning: s === 'bossIntro',
+    });
+  }
+
+  // ------------------------------------------------------------ audio / settings
+  onGesture() {
+    if (!this.audioReady) {
+      this.audioReady = this.audio.unlock();
+      if (this.audioReady) this.audio.startMusic();
+    } else if (this.state !== 'paused') this.audio.resume();
+  }
+
+  toggleMute() {
+    const s = this.storage.settings;
+    const on = !s.music && !s.sfx;
+    this.setSetting('music', on);
+    this.setSetting('sfx', on);
+  }
+
+  setSetting(key, value) {
+    const s = this.storage.settings;
+    if (!(key in s) || typeof value !== 'boolean') return;
+    s[key] = value;
+    if (key === 'music') this.audio.setMusic(value);
+    else if (key === 'sfx') this.audio.setSfx(value);
+    else if (key === 'shake') this.fx.shakeEnabled = value;
+    this.storage.save();
+    this.ui.syncSettings(s);
+    this.audio.play('click');
+  }
+
+  resetProgress() {
+    this.storage.reset();
+    this.audio.settings = this.storage.settings;
+    this.audio.setMusic(true);
+    this.audio.setSfx(true);
+    this.fx.shakeEnabled = true;
+    this.ui.syncSettings(this.storage.settings);
+    this.ui.setMenuStats(this.storage.data);
+  }
+
+  // ------------------------------------------------------------ transitions
+  play() {
+    this.onGesture();
+    this.audio.play('click');
+    this.bankProgress();
+    this.world.startRun();
+    this.runBanked = false;
+    this.beginLevel(1);
+  }
+
+  restart() {
+    this.play();
+  }
+
+  beginLevel(n) {
+    this.world.startLevel(n);
+    const d = this.storage.data;
+    if (n > d.bestLevel) {
+      d.bestLevel = n;
+      this.storage.save();
+    }
+    const boss = n % BOSS_EVERY === 0;
+    this.audio.setIntense(false);
+    this.banner = {
+      title: boss ? 'BOSS STAGE' : `LEVEL ${n}`,
+      sub: n === 1 ? 'Drag or use A / D to move - auto-fire is on' : boss ? 'Prepare for a massive enemy' : 'Destroy all enemies',
+      t: 0,
+      dur: 2.2,
+    };
+    this.state = 'playing';
+    this.ui.hide();
+    this.ui.setHudButtons(true);
+  }
+
+  nextLevel() {
+    this.audio.play('click');
+    this.beginLevel(this.world.level + 1);
+  }
+
+  onBossWarning() {
+    this.state = 'bossIntro';
+    this.introTimer = 2.6;
+    this.audio.play('bossWarning');
+    this.audio.setIntense(true);
+  }
+
+  onLevelComplete() {
+    const w = this.world;
+    const bonus = w.level * 250 + w.player.hp * 100;
+    w.score += bonus;
+    this.bankProgress();
+    this.ui.setHudButtons(false);
+    if (w.level >= MAX_LEVEL) {
+      this.state = 'victory';
+      this.audio.play('victory');
+      this.ui.setEnd('victory', this.endStats());
+      this.ui.show('victory');
+      return;
+    }
+    this.state = 'levelcomplete';
+    this.banner = null;
+    this.audio.play('levelup');
+    this.ui.setLevelComplete({ level: w.level, kills: w.levelKills, coins: w.levelCoins, bonus, score: Math.floor(w.score) });
+    this.ui.show('levelcomplete');
+  }
+
+  onGameOver() {
+    this.state = 'gameover';
+    this.banner = null;
+    const prevBest = this.storage.data.highScore;
+    this.bankProgress();
+    this.ui.setHudButtons(false);
+    this.ui.setEnd('gameover', this.endStats(prevBest));
+    this.ui.show('gameover');
+  }
+
+  endStats(prevBest = this.storage.data.highScore) {
+    const w = this.world;
+    const score = Math.floor(w.score);
+    return { score, level: w.level, kills: w.kills, coins: w.coins, best: Math.max(prevBest, score), newBest: score > prevBest };
+  }
+
+  /** Persist run results exactly once per run (run coins join the saved total). */
+  bankProgress() {
+    if (this.runBanked) return;
+    const w = this.world;
+    const d = this.storage.data;
+    d.totalCoins = Math.min(1e9, d.totalCoins + w.coins);
+    d.highScore = Math.max(d.highScore, Math.floor(w.score));
+    this.runBanked = true;
+    this.storage.save();
+    this.ui.setMenuStats(d);
+  }
+
+  pause() {
+    if (!PLAY_STATES.has(this.state)) return;
+    this.prevState = this.state;
+    this.state = 'paused';
+    this.input.reset();
+    this.ui.setHudButtons(false);
+    this.ui.show('pause');
+    this.audio.suspend();
+  }
+
+  resume() {
+    if (this.state !== 'paused') return;
+    this.state = this.prevState;
+    this.ui.hide();
+    this.ui.setHudButtons(true);
+    this.audio.resume();
+  }
+
+  toMenu() {
+    this.audio.play('click');
+    this.bankProgress();
+    this.world.startRun();
+    this.banner = null;
+    this.state = 'menu';
+    this.audio.setIntense(false);
+    this.audio.resume();
+    this.ui.setHudButtons(false);
+    this.ui.setMenuStats(this.storage.data);
+    this.ui.show('menu');
+  }
+}

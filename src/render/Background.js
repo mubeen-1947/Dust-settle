@@ -1,52 +1,16 @@
 import { W, H } from '../config.js';
 import { rand, TAU } from '../core/math.js';
-
-function buildBase() {
-  const c = document.createElement('canvas');
-  c.width = W * 2;
-  c.height = H * 2;
-  const g = c.getContext('2d');
-  g.scale(2, 2);
-  const lg = g.createLinearGradient(0, 0, 0, H);
-  lg.addColorStop(0, '#0a0720');
-  lg.addColorStop(0.4, '#1a0e46');
-  lg.addColorStop(0.75, '#14246b');
-  lg.addColorStop(1, '#0b1a52');
-  g.fillStyle = lg;
-  g.fillRect(0, 0, W, H);
-  return c;
-}
-
-function buildNebula() {
-  const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
-  const g = c.getContext('2d');
-  const blobs = [
-    [70, 110, 190, 'rgba(150,70,255,0.30)'],
-    [300, 250, 210, 'rgba(60,120,255,0.26)'],
-    [120, 420, 200, 'rgba(210,70,200,0.20)'],
-    [290, 560, 190, 'rgba(60,200,255,0.20)'],
-    [180, 330, 150, 'rgba(120,80,255,0.18)'],
-  ];
-  for (const [x, y, r, col] of blobs) {
-    for (const dy of [-H, 0, H]) {
-      const gr = g.createRadialGradient(x, y + dy, 0, x, y + dy, r);
-      gr.addColorStop(0, col);
-      gr.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = gr;
-      g.fillRect(0, 0, W, H);
-    }
-  }
-  return c;
-}
+import { THEMES, buildTheme } from './Themes.js';
 
 /** Parallax space backdrop: gradient, scrolling nebula, 3 star layers, drifting rocks. */
 export class Background {
   constructor(sprites) {
     this.sprites = sprites;
-    this.base = buildBase();
-    this.nebula = buildNebula();
+    this.cache = new Map();
+    this.cur = this.getTheme(0);
+    this.prev = null;
+    this.fade = 1;
+    this.themeIndex = 0;
     this.offset = 0;
     this.layers = [
       { speed: 16, size: 1, alpha: 0.55, stars: this.makeStars(46) },
@@ -65,12 +29,41 @@ export class Background {
     this.t = 0;
   }
 
+  getTheme(i) {
+    let t = this.cache.get(i);
+    if (!t) {
+      t = buildTheme(THEMES[i]);
+      this.cache.set(i, t);
+    }
+    return t;
+  }
+
+  /** Switch stage scenery (cross-fades unless instant). */
+  setTheme(i, instant = false) {
+    if (i === this.themeIndex) return;
+    const old = this.themeIndex;
+    this.themeIndex = i;
+    this.prev = instant ? null : this.cur;
+    this.cur = this.getTheme(i);
+    this.fade = instant ? 1 : 0;
+    // keep memory bounded: only the current and previous theme stay cached
+    for (const k of [...this.cache.keys()]) if (k !== i && k !== old) this.cache.delete(k);
+  }
+
+  get name() {
+    return this.cur.name;
+  }
+
   makeStars(n) {
     return Array.from({ length: n }, () => ({ x: rand(0, W), y: rand(0, H), tw: rand(0, TAU) }));
   }
 
   update(dt) {
     this.t += dt;
+    if (this.fade < 1) {
+      this.fade = Math.min(1, this.fade + dt / 0.9);
+      if (this.fade >= 1) this.prev = null;
+    }
     this.offset = (this.offset + 12 * dt) % H;
     for (const l of this.layers) {
       for (const s of l.stars) {
@@ -92,11 +85,16 @@ export class Background {
   }
 
   draw(ctx) {
-    ctx.drawImage(this.base, 0, 0, W, H);
-    ctx.drawImage(this.nebula, 0, this.offset, W, H);
-    ctx.drawImage(this.nebula, 0, this.offset - H, W, H);
+    const layers = this.prev ? [[this.prev, 1], [this.cur, this.fade]] : [[this.cur, 1]];
+    for (const [t, a] of layers) {
+      ctx.globalAlpha = a;
+      ctx.drawImage(t.base, 0, 0, W, H);
+      ctx.drawImage(t.nebula, 0, this.offset, W, H);
+      ctx.drawImage(t.nebula, 0, this.offset - H, W, H);
+    }
+    ctx.globalAlpha = 1;
 
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = this.cur.tint;
     for (const l of this.layers) {
       for (const s of l.stars) {
         ctx.globalAlpha = l.alpha * (0.6 + 0.4 * Math.sin(this.t * 2 + s.tw));

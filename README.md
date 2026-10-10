@@ -48,3 +48,10 @@ src/
 - Power-ups: Rapid Fire, Double Shot, Shield, Health, Coin Multiplier, Damage Boost.
 - Combo multiplier for chained kills; coins magnetise toward the ship.
 - Saved locally (non-sensitive): high score, best level, total coins, settings.
+
+## Stages, planes & the Hangar
+
+- **Stages:** every level has its own scenery (12 themes that repeat: Deep Space, Crimson Nebula, Emerald Rift, Solar Flare, Frozen Void ...), with a cross-fade and the stage name on the level banner.
+- **Planes:** 11 fighters - Falcon is free, the other 10 (Viper, Titan, Phantom, Nova, Aegis, Magnus, Striker, Comet, Eclipse, Omega) are unlocked with banked coins. Each has a trait (rapid fire, extra HP, piercing shots, extra bullet stream, level-start shield, coin magnet, big damage, crits...).
+- **Upgrades:** each owned plane has 4 upgrades (Damage, Fire Rate, Hull, Magnet), 10 levels each, bought with coins.
+- **Hangar:** open it from the main menu or from Settings > "Hangar - Planes & Upgrades". Coins from each run are banked when the run ends.

@@ -15,7 +15,7 @@ export const PLAYER = {
   y: H - 108,
   rx: 15,
   ry: 20,
-  maxHp: 5,
+  maxHp: 6,
   startHp: 3,
   invuln: 1.5,
   followRate: 16, // pointer smoothing (higher = snappier)
@@ -41,3 +41,35 @@ export const POWERUPS = {
 export const POWERUP_KEYS = Object.keys(POWERUPS);
 
 export const STORAGE_KEY = 'nova-rift:v1';
+
+// ---------------------------------------------------------------- planes
+export const MAX_UPGRADE = 10;
+
+/** Upgradable stats. `per` = bonus per level (hull is special: +1 HP every 4 levels). */
+export const UPGRADES = {
+  damage: { label: 'Damage', per: 0.08, desc: '+8% damage per level' },
+  fireRate: { label: 'Fire Rate', per: 0.05, desc: '+5% fire rate per level' },
+  hull: { label: 'Hull', per: 0.25, desc: '+1 starting HP every 4 levels' },
+  magnet: { label: 'Magnet', per: 0.1, desc: '+10% coin pickup range per level' },
+};
+export const UPGRADE_KEYS = Object.keys(UPGRADES);
+
+/**
+ * Plane roster. Index 0 is free; the rest are bought with banked coins.
+ * mods: damage/fireRate/speed/magnet/coinMult are multipliers; hp/streams/pierce add;
+ * crit = chance of double damage; shield = seconds of shield at the start of each level.
+ */
+export const PLANES = [
+  { id: 'falcon', name: 'Falcon', cost: 0, accent: '#3aa8ff', trait: 'Balanced all-rounder.', mods: {} },
+  { id: 'viper', name: 'Viper', cost: 300, accent: '#4dff88', trait: 'Rapid fire and a nimble hull.', mods: { fireRate: 1.2, speed: 1.15 } },
+  { id: 'titan', name: 'Titan', cost: 700, accent: '#ffa24a', trait: 'Armored: +1 HP, heavier shots.', mods: { hp: 1, damage: 1.1 } },
+  { id: 'phantom', name: 'Phantom', cost: 1300, accent: '#b66bff', trait: 'Bullets pierce one extra enemy.', mods: { pierce: 1, damage: 1.05 } },
+  { id: 'nova', name: 'Nova', cost: 2200, accent: '#ff6bd6', trait: 'Fires one extra stream of bullets.', mods: { streams: 1 } },
+  { id: 'aegis', name: 'Aegis', cost: 3500, accent: '#3affe0', trait: 'Starts every level with a shield.', mods: { shield: 5, hp: 1 } },
+  { id: 'magnus', name: 'Magnus', cost: 5200, accent: '#ffd54a', trait: 'Huge coin magnet, +25% coins.', mods: { magnet: 2, coinMult: 1.25 } },
+  { id: 'striker', name: 'Striker', cost: 7500, accent: '#ff4a5a', trait: 'Brutal damage (+40%).', mods: { damage: 1.4, fireRate: 0.95 } },
+  { id: 'comet', name: 'Comet', cost: 10500, accent: '#8ae8ff', trait: '20% chance to deal double damage.', mods: { crit: 0.2, fireRate: 1.1 } },
+  { id: 'eclipse', name: 'Eclipse', cost: 14500, accent: '#ff7a2a', trait: 'Fast, strong and +1 HP.', mods: { fireRate: 1.15, damage: 1.2, hp: 1 } },
+  { id: 'omega', name: 'Omega', cost: 20000, accent: '#ffffff', trait: 'The ultimate fighter: best at everything.', mods: { streams: 1, pierce: 1, damage: 1.35, hp: 1, fireRate: 1.15, magnet: 1.3 } },
+];
+export const PLANE_IDS = PLANES.map((p) => p.id);

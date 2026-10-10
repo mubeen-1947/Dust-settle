@@ -6,6 +6,8 @@ import { Renderer } from '../render/Renderer.js';
 import { InputController } from '../input/InputController.js';
 import { AudioManager } from '../audio/AudioManager.js';
 import { UI } from '../ui/UI.js';
+import { themeForLevel } from '../render/Themes.js';
+import * as Hangar from './Hangar.js';
 
 const PLAY_STATES = new Set(['playing', 'bossIntro', 'boss']);
 const MAX_DT = 0.05;
@@ -35,6 +37,12 @@ export class Game {
       toggleMute: () => this.toggleMute(),
       setting: (k, v) => this.setSetting(k, v),
       resetProgress: () => this.resetProgress(),
+      data: () => this.storage.data,
+      planeSprite: (i) => this.renderer.sprites.planes[i],
+      buyPlane: (id) => this.hangarAction(Hangar.buyPlane(this.storage.data, id), 'powerup'),
+      selectPlane: (id) => this.hangarAction(Hangar.selectPlane(this.storage.data, id), 'click'),
+      buyUpgrade: (id, key) => this.hangarAction(Hangar.buyUpgrade(this.storage.data, id, key), 'coin'),
+      click: () => this.audio.play('click'),
     });
 
     this.state = 'menu';
@@ -70,6 +78,7 @@ export class Game {
       opt,
     );
 
+    this.applyLoadout();
     this.ui.syncSettings(this.storage.settings);
     this.ui.setMenuStats(this.storage.data);
     this.ui.show('menu');
@@ -123,7 +132,7 @@ export class Game {
     this.renderer.render({
       world: this.world,
       mode: s === 'menu' ? 'menu' : 'play',
-      banner: this.banner && { title: this.banner.title, sub: this.banner.sub, k: this.banner.t / this.banner.dur },
+      banner: this.banner && { title: this.banner.title, sub: this.banner.sub, stage: this.banner.stage, k: this.banner.t / this.banner.dur },
       warning: s === 'bossIntro',
     });
   }
@@ -161,8 +170,32 @@ export class Game {
     this.audio.setMusic(true);
     this.audio.setSfx(true);
     this.fx.shakeEnabled = true;
+    this.applyLoadout();
     this.ui.syncSettings(this.storage.settings);
     this.ui.setMenuStats(this.storage.data);
+    this.ui.refreshHangar();
+  }
+
+  // ------------------------------------------------------------ hangar
+  /** Push the equipped plane's traits + upgrades into the world. */
+  applyLoadout() {
+    const id = this.storage.data.planes.selected;
+    this.world.setLoadout(Hangar.planeIndex(id), Hangar.planeStats(this.storage.data, id));
+    if (this.state === 'menu') this.world.startRun(); // refresh the menu ship
+  }
+
+  applyLoadoutOnly() {
+    const id = this.storage.data.planes.selected;
+    this.world.setLoadout(Hangar.planeIndex(id), Hangar.planeStats(this.storage.data, id));
+  }
+
+  hangarAction(ok, sound) {
+    if (!ok) return false;
+    this.storage.save();
+    this.audio.play(sound, { pitch: 4 });
+    this.applyLoadout();
+    this.ui.setMenuStats(this.storage.data);
+    return true;
   }
 
   // ------------------------------------------------------------ transitions
@@ -171,6 +204,7 @@ export class Game {
     this.onGesture();
     this.audio.play('click');
     this.bankProgress();
+    this.applyLoadoutOnly();
     this.world.startRun();
     this.runBanked = false;
     this.beginLevel(level);
@@ -186,6 +220,7 @@ export class Game {
 
   beginLevel(n) {
     this.world.startLevel(n);
+    this.renderer.bg.setTheme(themeForLevel(n));
     const d = this.storage.data;
     if (n > d.bestLevel) {
       d.bestLevel = n;
@@ -196,8 +231,9 @@ export class Game {
     this.banner = {
       title: bigBoss ? `LEVEL ${n} - BOSS STAGE` : `LEVEL ${n}`,
       sub: n === 1 ? 'Drag or use A / D to move - auto-fire is on' : '5 waves - a boss awaits at the end',
+      stage: this.renderer.bg.name,
       t: 0,
-      dur: 2.2,
+      dur: 2.4,
     };
     this.state = 'playing';
     this.ui.hide();
@@ -292,9 +328,10 @@ export class Game {
   toMenu() {
     this.audio.play('click');
     this.bankProgress();
-    this.world.startRun();
-    this.banner = null;
     this.state = 'menu';
+    this.applyLoadout();
+    this.renderer.bg.setTheme(0);
+    this.banner = null;
     this.audio.setIntense(false);
     this.audio.resume();
     this.ui.setHudButtons(false);

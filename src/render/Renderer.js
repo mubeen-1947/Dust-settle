@@ -78,7 +78,7 @@ export class Renderer {
 
     if (view.mode === 'play') {
       this.hud.draw(ctx, world, this.time);
-      if (view.banner) this.hud.banner(ctx, view.banner.title, view.banner.sub, view.banner.k);
+      if (view.banner) this.hud.banner(ctx, view.banner.title, view.banner.sub, view.banner.k, view.banner.stage);
       if (view.warning) this.hud.bossWarning(ctx, this.time, world.levels.bigBoss, WAVES_PER_LEVEL);
     }
   }
@@ -97,11 +97,11 @@ export class Renderer {
     ctx.globalCompositeOperation = 'lighter';
     const fl = 0.8 + 0.2 * Math.sin(this.time * 55) + Math.random() * 0.15;
     ctx.globalAlpha = 0.95;
-    ctx.drawImage(S.glow.cyan, x - 14, y + 18, 28, 46 * fl);
+    ctx.drawImage(S.glow[p.glow || 'p0'], x - 14, y + 18, 28, 46 * fl);
     ctx.drawImage(S.glow.white, x - 6, y + 22, 12, 22 * fl);
     if (p.muzzle > 0) {
       ctx.globalAlpha = p.muzzle * 0.9;
-      ctx.drawImage(S.glow.cyan, x - 14, y - 40, 28, 28);
+      ctx.drawImage(S.glow[p.glow || 'p0'], x - 14, y - 40, 28, 28);
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
@@ -110,7 +110,7 @@ export class Renderer {
     ctx.translate(x, y);
     ctx.rotate(clamp(p.vx / 1400, -0.22, 0.22));
     if (blink) ctx.globalAlpha = 0.35;
-    const spr = S.player;
+    const spr = S.planes[world.planeIndex];
     ctx.drawImage(spr, -spr.logicalW / 2, -spr.logicalH / 2 - 2, spr.logicalW, spr.logicalH);
     ctx.restore();
 
@@ -169,7 +169,7 @@ export class Renderer {
     const S = this.sprites;
     ctx.globalCompositeOperation = 'lighter';
     for (const b of world.bullets.active) {
-      const spr = b.kind ? S.bulletHot : S.bullet;
+      const spr = (b.kind ? S.bulletsHot : S.bullets)[world.planeIndex];
       ctx.drawImage(spr, b.x - 13, b.y - 10, 26, 40);
     }
     ctx.globalCompositeOperation = 'source-over';

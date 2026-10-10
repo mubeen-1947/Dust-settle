@@ -11,6 +11,8 @@ import { generateFormation } from './Formations.js';
 import { LevelManager } from './LevelManager.js';
 import { updateBoss, createBoss } from './BossAI.js';
 
+const DEFAULT_STATS = { damage: 1, fireRate: 1, startHp: PLAYER.startHp, magnet: 1, speed: 1, coinMult: 1, streams: 0, pierce: 0, crit: 0, shield: 0 };
+
 const newBuffs = () => ({ rapid: 0, double: 0, shield: 0, coinx: 0, damage: 0 });
 
 /** All simulation state + rules. No drawing and no DOM access in here. */
@@ -26,11 +28,19 @@ export class World {
     this.grid = new Grid(48);
     this.formations = [];
     this.levels = new LevelManager(this);
+    this.stats = DEFAULT_STATS;
+    this.planeIndex = 0;
     this.events = { levelComplete() {}, gameOver() {}, bossWarning() {}, wave() {} };
     this.startRun();
   }
 
   // ---------- run / level lifecycle ----------
+  /** Apply the chosen plane (traits + purchased upgrades). Call before startRun(). */
+  setLoadout(planeIndex, stats) {
+    this.planeIndex = planeIndex;
+    this.stats = { ...DEFAULT_STATS, ...stats };
+  }
+
   startRun() {
     this.fx.clear();
     this.bullets.clear();
@@ -39,6 +49,9 @@ export class World {
     this.pickups.clear();
     this.formations.length = 0;
     this.player.reset();
+    this.player.hp = this.stats.startHp;
+    this.player.glow = 'p' + this.planeIndex;
+    this.coinFrac = 0;
     this.score = 0;
     this.coins = 0;
     this.kills = 0;
@@ -74,6 +87,7 @@ export class World {
     this.bossDeathTimer = 0;
     this.levelKills = 0;
     this.levelCoins = 0;
+    if (this.stats.shield > 0) this.buffs.shield = Math.max(this.buffs.shield, this.stats.shield);
     this.levels.start(level);
   }
 
@@ -207,8 +221,8 @@ export class World {
   updatePlayer(dt, input) {
     const p = this.player;
     const prev = p.x;
-    if (input.axis !== 0) p.x += input.axis * PLAYER.keySpeed * dt;
-    else if (input.targetX !== null) p.x += (input.targetX - p.x) * damp(PLAYER.followRate, dt);
+    if (input.axis !== 0) p.x += input.axis * PLAYER.keySpeed * this.stats.speed * dt;
+    else if (input.targetX !== null) p.x += (input.targetX - p.x) * damp(PLAYER.followRate * this.stats.speed, dt);
     p.x = clamp(p.x, 24, W - 24);
     p.vx = (p.x - prev) / Math.max(dt, 1e-4);
     p.t += dt;
@@ -218,11 +232,11 @@ export class World {
     p.engineTimer -= dt;
     if (p.engineTimer <= 0) {
       p.engineTimer = 0.03;
-      this.fx.engine(p.x - 5, p.y + 24, p.vx);
-      this.fx.engine(p.x + 5, p.y + 24, p.vx);
+      this.fx.engine(p.x - 5, p.y + 24, p.vx, p.glow);
+      this.fx.engine(p.x + 5, p.y + 24, p.vx, p.glow);
     }
 
-    const rate = PLAYER.baseFireRate * (this.buffs.rapid > 0 ? 1.7 : 1);
+    const rate = PLAYER.baseFireRate * this.stats.fireRate * (this.buffs.rapid > 0 ? 1.7 : 1);
     p.fireTimer -= dt;
     while (p.fireTimer <= 0) {
       p.fireTimer += 1 / rate;
@@ -233,10 +247,11 @@ export class World {
   firePlayer() {
     const p = this.player;
     const lv = p.weaponLevel;
-    let streams = [1, 2, 2, 3, 3][lv - 1];
+    const st = this.stats;
+    let streams = [1, 2, 2, 3, 3][lv - 1] + st.streams;
     if (this.buffs.double > 0) streams = Math.min(6, streams + 2);
     const boosted = this.buffs.damage > 0;
-    const dmg = Math.ceil((2 + lv) * (1 + (this.hpScale - 1) * 0.35) * (boosted ? 1.7 : 1));
+    const base = (2 + lv) * (1 + (this.hpScale - 1) * 0.35) * st.damage * (boosted ? 1.7 : 1);
     const mid = (streams - 1) / 2;
     for (let i = 0; i < streams; i++) {
       const b = this.bullets.get();
@@ -246,7 +261,9 @@ export class World {
       b.y = p.y - 24;
       b.vx = streams > 2 ? o * 22 : 0;
       b.vy = -PLAYER.bulletSpeed;
-      b.dmg = dmg;
+      b.dmg = Math.ceil(st.crit > 0 && Math.random() < st.crit ? base * 2 : base);
+      b.pierce = st.pierce;
+      b.lastHit = 0;
       b.r = boosted ? 6 : 4.5;
       b.kind = boosted ? 1 : 0;
       b.friendly = true;
@@ -351,9 +368,12 @@ export class World {
       for (let i = 0; i < cell.length; i++) {
         const e = cell[i];
         if (!e.active || e.dying || e.y < -e.ry * 0.5) continue;
-        if (hitsEllipse(b.x, b.y, b.r, e)) {
-          b.active = false;
+        if (e.id !== b.lastHit && hitsEllipse(b.x, b.y, b.r, e)) {
           this.damageEnemy(e, b.dmg, b.x, b.y);
+          if (b.pierce > 0) {
+            b.pierce--;
+            b.lastHit = e.id;
+          } else b.active = false;
           break;
         }
       }
@@ -503,6 +523,7 @@ export class World {
 
   updatePickups(dt) {
     const p = this.player;
+    this.magnetR2 = (100 * this.stats.magnet) ** 2;
     for (const c of this.pickups.active) {
       c.t += dt;
       const isCoin = c.kind === 'coin';
@@ -510,7 +531,7 @@ export class World {
         const dx = p.x - c.x;
         const dy = p.y - c.y;
         const d2 = dx * dx + dy * dy;
-        if (!c.attract && (d2 < 100 * 100 || this.levelDone)) c.attract = true;
+        if (!c.attract && (d2 < this.magnetR2 || this.levelDone)) c.attract = true;
         if (c.attract) {
           c.speed = Math.min(1100, c.speed + 2200 * dt);
           const d = Math.sqrt(d2) || 1;
@@ -541,7 +562,9 @@ export class World {
   }
 
   collectCoin() {
-    const v = this.buffs.coinx > 0 ? 2 : 1;
+    this.coinFrac += this.stats.coinMult * (this.buffs.coinx > 0 ? 2 : 1);
+    const v = Math.floor(this.coinFrac);
+    this.coinFrac -= v;
     this.coins += v;
     this.levelCoins += v;
     this.coinChain = Math.min(8, this.coinChain + 1);

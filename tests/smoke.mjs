@@ -167,6 +167,89 @@ try {
   const saved = await page.evaluate('JSON.parse(localStorage.getItem("nova-rift:v1"))');
   check(saved && saved.highScore > 0 && saved.totalCoins > 0 && saved.bestLevel >= 5, `progress saved ${JSON.stringify(saved)}`);
 
+  // ---- stages: every level has different scenery
+  const themes = [];
+  for (const n of [1, 2, 3, 4, 5]) {
+    await page.evaluate("(() => { const g = window.__game; g.beginLevel(" + n + "); })()");
+    await sleep(1700);
+    themes.push(await G("g.renderer.bg.name + '#' + g.renderer.bg.themeIndex"));
+    if (n === 3 || n === 4) await shot("14-stage-" + n);
+  }
+  check(new Set(themes).size === 5, "each level has a different stage: " + themes.join(" | "));
+  check((await G("g.banner === null || g.banner.stage === g.renderer.bg.name")), "level banner shows the stage name");
+  await page.evaluate("window.__game.toMenu()");
+  await sleep(300);
+
+  // ---- hangar: unlock / upgrade / equip
+  const clickText = (t) => page.evaluate((t) => {
+    const b = [...document.querySelectorAll("button")].find((x) => x.textContent.trim().startsWith(t) && !x.closest(".screen.hidden"));
+    if (!b) throw new Error("no button " + t);
+    b.click();
+  }, t);
+  await page.evaluate("(() => { const g = window.__game; g.storage.data.totalCoins = 1000; g.ui.setMenuStats(g.storage.data); })()");
+  await clickText("Hangar");
+  await sleep(400);
+  check((await G("g.ui.current")) === "hangar", "menu opens the Hangar");
+  await shot("15-hangar-falcon");
+  await page.click(".plane-stage .icon-btn[aria-label='Next plane']");
+  await sleep(200);
+  check((await page.evaluate("document.querySelector('.hangar .btn.primary').textContent")).startsWith("Unlock - 300"), "Viper shows unlock price 300");
+  check((await page.evaluate("document.querySelector('.upg-btn').disabled")), "upgrades locked until the plane is bought");
+  await shot("16-hangar-locked");
+  await clickText("Unlock");
+  await sleep(200);
+  check((await G("g.storage.data.planes.owned.includes('viper') && g.storage.data.totalCoins === 700")), "buying Viper spends 300 coins");
+  await page.click(".upg-btn");
+  await sleep(150);
+  check((await G("g.storage.data.planes.upgrades.viper.damage === 1 && g.storage.data.totalCoins < 700")), "upgrading damage costs coins and raises level");
+  await clickText("Equip");
+  check((await G("g.storage.data.planes.selected === 'viper'")), "Viper equipped");
+  await shot("17-hangar-viper");
+  // cannot afford the Omega plane
+  for (let i = 0; i < 9; i++) await page.click(".plane-stage .icon-btn[aria-label='Next plane']");
+  check((await page.evaluate("document.querySelector('.hangar .btn.primary').disabled")), "unaffordable plane cannot be unlocked");
+  await clickText("Back");
+  await sleep(400);
+  check((await G("g.ui.current")) === "menu", "Back returns to menu");
+  // settings -> hangar -> back -> settings
+  await clickText("Settings");
+  await sleep(300);
+  await clickText("Hangar - Planes");
+  await sleep(300);
+  check((await G("g.ui.current")) === "hangar", "Settings links to the Hangar");
+  await clickText("Back");
+  await sleep(300);
+  check((await G("g.ui.current")) === "settings", "Hangar returns to Settings");
+  await clickText("Back");
+  await sleep(300);
+  check((await G("g.ui.current")) === "menu", "Settings returns to menu");
+
+  // equipped plane drives gameplay
+  await page.evaluate("window.__game.play()");
+  await sleep(2800);
+  check((await G("w.planeIndex === 1 && w.stats.fireRate > 1.19 && w.stats.damage > 1")), "equipped Viper applies its stats in-game");
+  await shot("18-viper-ingame");
+  await page.evaluate("window.__game.toMenu()");
+
+  // contact sheet of all 11 plane sprites
+  const sheet = await page.evaluate("(() => { const S = window.__game.renderer.sprites.planes; const c = document.createElement('canvas'); c.width = 56 * 2 * 6; c.height = 64 * 2 * 2; const x = c.getContext('2d'); x.fillStyle = '#0a0720'; x.fillRect(0, 0, c.width, c.height); S.forEach((s, i) => x.drawImage(s, (i % 6) * 112, Math.floor(i / 6) * 128)); return c.toDataURL('image/png'); })()");
+  (await import("node:fs")).writeFileSync(path.join(shots, "19-all-planes.png"), Buffer.from(sheet.split(",")[1], "base64"));
+
+  // tampered save is sanitised
+  await page.evaluateOnNewDocument(() => {
+    if (sessionStorage.getItem("tamper")) return;
+    sessionStorage.setItem("tamper", "1");
+    localStorage.setItem("nova-rift:v1", JSON.stringify({ highScore: 5, planes: { owned: ["hax", "omega", 5], selected: "ghost", upgrades: { omega: { damage: 999, fireRate: -4, evil: 1 } } } }));
+  });
+  await page.reload({ waitUntil: "load" });
+  await page.waitForFunction("window.__game");
+  const pl = await G("g.storage.data.planes");
+  check(JSON.stringify(pl.owned) === '["falcon","omega"]' && pl.selected === "falcon" && pl.upgrades.omega.damage === 10 && pl.upgrades.omega.fireRate === 0 && !("evil" in pl.upgrades.omega), "tampered save sanitised: " + JSON.stringify(pl));
+  await page.evaluate("localStorage.clear()");
+  await page.reload({ waitUntil: "load" });
+  await page.waitForFunction("window.__game");
+  await page.evaluate("(() => { const g = window.__game; g.storage.data.totalCoins = 5000; g.storage.data.bestLevel = 6; g.storage.save(); g.ui.setMenuStats(g.storage.data); })()");
+
   // continue button + high-level balance
   check((await page.evaluate('document.querySelector(".menu .btn.secondary:not(.gone)").textContent')).startsWith("Continue"), "menu offers Continue from checkpoint");
   await page.evaluate('window.__game.play(5000)');
@@ -186,7 +269,7 @@ try {
   // settings
   await page.evaluate('window.__game.toMenu()');
   await sleep(400);
-  await page.click('.menu .btn.secondary');
+  await page.evaluate("[...document.querySelectorAll('.menu button')].find((b) => b.textContent === 'Settings').click()");
   await sleep(400);
   await shot('12-settings');
   check(errors.length === 0, 'no console errors: ' + errors.join(' | '));

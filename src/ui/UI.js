@@ -2,6 +2,8 @@
  * DOM overlay screens. Every string goes through textContent (never innerHTML),
  * and elements are built once and updated in place.
  */
+import { HangarScreen } from './HangarScreen.js';
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 function h(tag, cls, text, attrs) {
@@ -51,11 +53,14 @@ export class UI {
     this.current = null;
     this.prev = null;
     this.resetArmed = false;
+    this.stack = []; // screen history so Settings and Hangar can open each other
 
     this.buildHudButtons();
     this.buildMenu();
     this.buildPause();
     this.buildSettings();
+    this.hangar = new HangarScreen({ ...handlers, back: () => this.closeHangar() });
+    this.mount('hangar', this.hangar.el);
     this.buildLevelComplete();
     this.buildEnd('gameover', 'GAME OVER', 'Restart', 'Main Menu');
     this.buildEnd('victory', 'VICTORY!', 'Play Again', 'Main Menu');
@@ -101,10 +106,8 @@ export class UI {
     const play = button('PLAY', 'primary big', () => this.hd.play());
     this.continueBtn = button('', 'secondary', () => this.hd.continueRun());
     const row = h('div', 'btn-row');
-    row.append(
-      button('Settings', 'secondary', () => this.openSettings()),
-      (this.menuMute = button('', 'secondary', () => this.hd.toggleMute())),
-    );
+    this.menuMute = button("", "secondary square", () => this.hd.toggleMute());
+    row.append(button("Hangar", "secondary", () => this.openHangar()), button("Settings", "secondary", () => this.openSettings()), this.menuMute);
     el.append(logo, stats, play, this.continueBtn, row);
     this.mount('menu', el);
     this.menuPlay = play;
@@ -149,7 +152,8 @@ export class UI {
         this.resetBtn.textContent = 'Progress reset';
       }
     });
-    card.append(this.resetBtn, button('Back', 'primary', () => this.closeSettings()));
+    this.hangarLink = button("Hangar - Planes & Upgrades", "secondary", () => this.openHangar());
+    card.append(this.hangarLink, this.resetBtn, button("Back", "primary", () => this.closeSettings()));
     el.appendChild(card);
     this.mount('settings', el);
   }
@@ -230,7 +234,7 @@ export class UI {
       btn.setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound');
     };
     mk(this.muteBtn, false);
-    mk(this.menuMute, true);
+    mk(this.menuMute, false);
   }
 
   // ------------------------------------------------------------ navigation
@@ -258,12 +262,28 @@ export class UI {
   }
 
   openSettings() {
-    this.prev = this.current;
+    this.stack.push(this.current);
     this.disarmReset();
-    this.show('settings');
+    this.hangarLink.classList.toggle("gone", this.current === "pause"); // plane changes apply to the next run
+    this.show("settings");
   }
 
   closeSettings() {
-    this.show(this.prev || 'menu');
+    this.show(this.stack.pop() || "menu");
+  }
+
+  openHangar() {
+    this.stack.push(this.current);
+    this.hangar.open();
+    this.show("hangar");
+  }
+
+  closeHangar() {
+    this.show(this.stack.pop() || "menu");
+  }
+
+  /** Re-render the hangar if it is open (e.g. after a purchase elsewhere). */
+  refreshHangar() {
+    this.hangar.refresh();
   }
 }

@@ -52,8 +52,8 @@ export class Effects {
     this.spark(x, y, 'white', 0, 0.1, 12);
   }
 
-  engine(x, y, vx) {
-    const p = this.spark(x + rand(-2, 2), y, 'cyan', 0, rand(0.25, 0.4), rand(5, 8), P_GLOW, Math.PI / 2);
+  engine(x, y, vx, color = 'cyan') {
+    const p = this.spark(x + rand(-2, 2), y, color, 0, rand(0.25, 0.4), rand(5, 8), P_GLOW, Math.PI / 2);
     if (p) {
       p.vy = rand(90, 170);
       p.vx = rand(-10, 10) - vx * 0.1;

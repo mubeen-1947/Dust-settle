@@ -80,13 +80,13 @@ export class Hud {
     const p = world.player;
     for (let i = 0; i < p.maxHp; i++) {
       const spr = i < p.hp ? this.s.heart : this.s.heartEmpty;
-      ctx.drawImage(spr, 10 + i * 21, 58, 20, 18);
+      ctx.drawImage(spr, 10 + i * 19, 58, 18, 16);
     }
     if (world.buffs.shield > 0) {
       ctx.strokeStyle = 'rgba(120,170,255,0.9)';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.roundRect(7, 55, p.maxHp * 21 + 5, 24, 8);
+      ctx.roundRect(7, 55, p.maxHp * 19 + 5, 22, 8);
       ctx.stroke();
     }
 
@@ -163,13 +163,14 @@ export class Hud {
     }
   }
 
-  banner(ctx, title, sub, k) {
+  banner(ctx, title, sub, k, stage) {
     // k: 0..1 progress; fade in/out
     const a = Math.min(1, k * 5, (1 - k) * 4);
     ctx.globalAlpha = clamp(a, 0, 1);
     const slide = (1 - Math.min(1, k * 6)) * 40;
     outlinedText(ctx, title, W / 2 - slide, 250, title.length > 12 ? 27 : 40, '#ffffff', 900);
     if (sub) outlinedText(ctx, sub, W / 2 + slide, 288, 15, '#9fd0ff', 700);
+    if (stage) outlinedText(ctx, 'STAGE: ' + stage.toUpperCase(), W / 2, 318, 13, '#ffd78a', 800);
     ctx.globalAlpha = 1;
   }
 

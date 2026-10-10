@@ -1,49 +1,13 @@
 import { TAU } from '../core/math.js';
+import { poly, lin, glowDot, hexToRgb, make } from './draw.js';
+import { drawPlane, PLANE_STYLES } from './PlaneArt.js';
+import { PLANES } from '../config.js';
 
 /**
  * All art is generated procedurally on offscreen canvases at startup, so the
  * game ships with zero external image assets. Sprites render at SS x for crisp
  * output on high-DPI screens.
  */
-const SS = 2;
-
-function make(w, h, draw) {
-  const c = document.createElement('canvas');
-  c.width = Math.ceil(w * SS);
-  c.height = Math.ceil(h * SS);
-  const g = c.getContext('2d');
-  g.scale(SS, SS);
-  draw(g, w, h);
-  c.logicalW = w;
-  c.logicalH = h;
-  return c;
-}
-
-const poly = (g, pts) => {
-  g.beginPath();
-  g.moveTo(pts[0][0], pts[0][1]);
-  for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
-  g.closePath();
-};
-
-function lin(g, x0, y0, x1, y1, stops) {
-  const gr = g.createLinearGradient(x0, y0, x1, y1);
-  stops.forEach(([o, c]) => gr.addColorStop(o, c));
-  return gr;
-}
-
-function glowDot(g, x, y, r, color) {
-  const gr = g.createRadialGradient(x, y, 0, x, y, r);
-  gr.addColorStop(0, '#ffffff');
-  gr.addColorStop(0.3, color);
-  gr.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = gr;
-  g.globalCompositeOperation = 'lighter';
-  g.beginPath();
-  g.arc(x, y, r, 0, TAU);
-  g.fill();
-  g.globalCompositeOperation = 'source-over';
-}
 
 const GLOW_COLORS = {
   white: [255, 255, 255],
@@ -69,68 +33,6 @@ function glowSprite(rgb) {
     g.fillStyle = gr;
     g.fillRect(0, 0, 64, 64);
   });
-}
-
-// ---------------------------------------------------------------- player
-function drawPlayer(g, w, h) {
-  const cx = w / 2;
-  // wings (mirrored)
-  for (const s of [-1, 1]) {
-    g.save();
-    g.translate(cx, 0);
-    g.scale(s, 1);
-    poly(g, [[5, 26], [24, 46], [26, 56], [18, 54], [4, 60], [3, 46]]);
-    g.fillStyle = lin(g, 0, 26, 26, 60, [[0, '#7f93bd'], [0.6, '#33466f'], [1, '#18223d']]);
-    g.fill();
-    g.strokeStyle = '#6fd6ff';
-    g.lineWidth = 1;
-    g.stroke();
-    // wing stripe
-    poly(g, [[7, 34], [20, 46], [18, 49], [6, 41]]);
-    g.fillStyle = 'rgba(111,214,255,0.55)';
-    g.fill();
-    g.restore();
-  }
-  // engine nozzles
-  g.fillStyle = '#1a2036';
-  g.fillRect(cx - 9, 50, 7, 8);
-  g.fillRect(cx + 2, 50, 7, 8);
-  g.fillStyle = '#3a4a78';
-  g.fillRect(cx - 9, 50, 7, 2);
-  g.fillRect(cx + 2, 50, 7, 2);
-  // fuselage
-  poly(g, [[cx, 1], [cx + 7, 18], [cx + 10, 40], [cx + 7, 53], [cx - 7, 53], [cx - 10, 40], [cx - 7, 18]]);
-  g.fillStyle = lin(g, cx - 10, 0, cx + 10, 0, [[0, '#8e9bb5'], [0.35, '#f2f6ff'], [0.65, '#c3cde3'], [1, '#6c7894']]);
-  g.fill();
-  g.strokeStyle = 'rgba(30,45,90,0.8)';
-  g.lineWidth = 0.8;
-  g.stroke();
-  // panel lines
-  g.strokeStyle = 'rgba(60,80,130,0.55)';
-  g.beginPath();
-  g.moveTo(cx - 7, 36);
-  g.lineTo(cx + 7, 36);
-  g.moveTo(cx, 36);
-  g.lineTo(cx, 52);
-  g.stroke();
-  // blue energy stripes
-  g.fillStyle = '#3aa8ff';
-  g.fillRect(cx - 8.6, 38, 1.6, 12);
-  g.fillRect(cx + 7, 38, 1.6, 12);
-  // cockpit / energy core
-  g.beginPath();
-  g.ellipse(cx, 25, 4.6, 8.5, 0, 0, TAU);
-  g.fillStyle = lin(g, cx, 16, cx, 34, [[0, '#d8f4ff'], [0.5, '#2aa7ff'], [1, '#0a3fa0']]);
-  g.fill();
-  g.strokeStyle = '#0b2a66';
-  g.lineWidth = 0.8;
-  g.stroke();
-  glowDot(g, cx, 25, 11, '#3aa8ff');
-  // nose tip
-  glowDot(g, cx, 5, 4, '#6fd6ff');
-  // wing tip lights
-  glowDot(g, cx - 28 + 25.5, 59, 4, '#3aa8ff');
-  glowDot(g, cx + 28 - 25.5, 59, 4, '#3aa8ff');
 }
 
 // ---------------------------------------------------------------- enemies
@@ -328,19 +230,18 @@ function drawBossCore(g, w, h) {
 }
 
 // ---------------------------------------------------------------- projectiles
-function drawPlayerBullet(g, w, h) {
+function drawPlayerBullet(g, w, h, accent = '#3aa8ff') {
   const cx = w / 2;
-  // trail
-  g.fillStyle = lin(g, 0, h * 0.35, 0, h, [[0, 'rgba(60,160,255,0.9)'], [1, 'rgba(60,160,255,0)']]);
+  const [r, gc, b] = hexToRgb(accent);
+  g.fillStyle = lin(g, 0, h * 0.35, 0, h, [[0, `rgba(${r},${gc},${b},0.9)`], [1, `rgba(${r},${gc},${b},0)`]]);
   g.beginPath();
   g.moveTo(cx - 2.6, h * 0.35);
   g.lineTo(cx + 2.6, h * 0.35);
   g.lineTo(cx + 0.6, h);
   g.lineTo(cx - 0.6, h);
   g.fill();
-  // glow + core
-  glowDot(g, cx, h * 0.25, 9, '#3aa8ff');
-  g.fillStyle = '#ffffff';
+  glowDot(g, cx, h * 0.25, 9, accent);
+  g.fillStyle = "#ffffff";
   g.beginPath();
   g.roundRect(cx - 1.8, 2, 3.6, h * 0.4, 1.8);
   g.fill();
@@ -498,7 +399,13 @@ export function buildSprites() {
   const S = {};
   S.glow = {};
   for (const k in GLOW_COLORS) S.glow[k] = glowSprite(GLOW_COLORS[k]);
-  S.player = make(56, 64, drawPlayer);
+  PLANES.forEach((p, i) => {
+    S.glow['p' + i] = glowSprite(hexToRgb(p.accent));
+  });
+  S.planes = PLANES.map((p, i) => make(56, 64, (g, w, h) => drawPlane(g, w, h, PLANE_STYLES[i], p.accent)));
+  S.player = S.planes[0];
+  S.bullets = PLANES.map((p) => make(26, 40, (g, w, h) => drawPlayerBullet(g, w, h, p.accent)));
+  S.bulletsHot = PLANES.map((p) => make(26, 40, (g, w, h) => { drawPlayerBullet(g, w, h, p.accent); glowDot(g, w / 2, h * 0.25, 11, "#ffd0a0"); }));
   S.enemy = {
     drone: make(46, 46, drawDrone),
     dart: make(38, 42, drawDart),
@@ -508,11 +415,6 @@ export function buildSprites() {
   S.enemyFlash = {};
   for (const k in S.enemy) S.enemyFlash[k] = tint(S.enemy[k], '#ffffff');
   S.bossCore = make(64, 64, drawBossCore);
-  S.bullet = make(26, 40, drawPlayerBullet);
-  S.bulletHot = make(26, 40, (g, w, h) => {
-    drawPlayerBullet(g, w, h);
-    glowDot(g, w / 2, h * 0.25, 11, '#7ee8ff');
-  });
   S.enemyOrb = make(18, 18, (g, w, h) => drawEnemyBullet(g, w, h, '#ff4a6a'));
   S.enemyOrbBig = make(26, 26, (g, w, h) => drawEnemyBullet(g, w, h, '#ff9a3a'));
   S.coin = make(32, 32, drawCoin);

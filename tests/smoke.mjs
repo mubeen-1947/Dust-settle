@@ -91,6 +91,30 @@ try {
   check((await G('w.kills')) > 5, `autopilot kills enemies (kills=${await G('w.kills')})`);
   check((await G('w.coins')) > 0, `coins collected (${await G('w.coins')})`);
 
+  // 5 waves per level: next wave only after the previous is cleared, banner per wave, then boss warning
+  await page.evaluate("window.__game.play()");
+  const seen = [];
+  const banners = [];
+  let sawWarningBeforeBoss = false;
+  for (let i = 0, still = 0; i < 400; i++) {
+    const st = await G("({ cw: w.levels.currentWave, n: w.enemyCount, st: g.state, b: g.banner && g.banner.title, boss: !!w.boss, ws: w.levels.waveIndex })");
+    if (st.cw && seen[seen.length - 1] !== st.cw) seen.push(st.cw);
+    if (st.b && st.b.startsWith("WAVE") && banners[banners.length - 1] !== st.b) banners.push(st.b);
+    if (st.st === "bossIntro") { sawWarningBeforeBoss = !st.boss; break; }
+    still = st.n > 0 ? still + 1 : 0;
+    if (still >= 3) await page.evaluate("(() => { const w = window.__game.world; w.player.invuln = 99; for (const e of [...w.enemies.active]) w.killEnemy(e, true); })()");
+    await sleep(120);
+  }
+  check(JSON.stringify(seen) === "[1,2,3,4,5]", "waves run 1..5 in order: " + JSON.stringify(seen));
+  check(JSON.stringify(banners) === JSON.stringify(["WAVE 1/5","WAVE 2/5","WAVE 3/5","WAVE 4/5"]), "wave banners shown: " + JSON.stringify(banners));
+  check(sawWarningBeforeBoss, "boss warning appears before the wave-5 boss");
+  await shot("07a-wave5-warning");
+  await sleep(3800);
+  check((await G("g.state === \"boss\" && !!w.boss")), "wave 5 boss spawns after the warning");
+  await shot("07b-wave5-boss");
+  await page.evaluate("window.__game.play()");
+  await sleep(300);
+
   // each formation visual
   for (const k of ['circle', 'arc', 'spiral', 'wave', 'v', 'random', 'line']) {
     await page.evaluate(`(() => { const w = window.__game.world; w.enemies.clear(); w.formations.length = 0; w.levels.waveIndex = 99; w.spawnFormation('${k}', 14); })()`);
@@ -106,7 +130,7 @@ try {
   check((await G('w.player.hp')) === 3, 'health power-up works');
 
   // level completion -> next level screen
-  await page.evaluate(`(() => { const w = window.__game.world; w.enemies.clear(); w.formations.length = 0; w.levels.waveIndex = 99; })()`);
+  await page.evaluate(`(() => { const w = window.__game.world; w.enemies.clear(); w.formations.length = 0; w.levels.waveIndex = 99; w.levels.bossState = 'active'; w.levels.bossDefeated = true; })()`);
   await sleep(2200);
   check((await G('g.state')) === 'levelcomplete', 'level completes');
   await shot('06-levelcomplete');
@@ -117,10 +141,10 @@ try {
   await page.evaluate(`(() => { const g = window.__game; g.world.startLevel(5); g.banner = null; })()`);
   await sleep(500);
   await page.evaluate(`(() => { const w = window.__game.world; w.levels.waveIndex = 99; w.levels.delay = 0; w.player.hp = 5; })()`);
-  await sleep(1500);
+  await sleep(2300);
   check((await G('g.state')) === 'bossIntro', 'boss warning state');
   await shot('07-boss-warning');
-  await sleep(2500);
+  await sleep(3200);
   check((await G('g.state')) === 'boss' && (await G('!!w.boss')), 'boss battle begins');
   for (let phase = 0; phase < 3; phase++) {
     await page.evaluate(`(() => { const w = window.__game.world; w.player.invuln = 99; w.player.x = 20; window.__game.input.targetX = 20; if (w.boss) w.boss.hp = w.boss.maxHp * [0.9, 0.5, 0.3][${phase}]; })()`);

@@ -148,6 +148,9 @@ export class AudioManager {
       case 'powerup':
         [523, 659, 784, 1047].forEach((f, i) => this.tone(f, f * 1.01, 0.14, 'triangle', 0.16, i * 0.065));
         break;
+      case 'wave':
+        [440, 587, 740].forEach((f, i) => this.tone(f, f * 1.02, 0.12, 'square', 0.09, i * 0.07));
+        break;
       case 'bossWarning':
         for (let i = 0; i < 4; i++) {
           this.tone(520, 880, 0.3, 'sawtooth', 0.18, i * 0.6);

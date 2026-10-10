@@ -1,4 +1,4 @@
-import { W, POWERUPS } from '../config.js';
+import { W, POWERUPS, WAVES_PER_LEVEL } from '../config.js';
 import { clamp, fmt } from '../core/math.js';
 
 const FONT = 'Inter, system-ui, sans-serif';
@@ -67,7 +67,8 @@ export class Hud {
     value(ctx, c.scoreStr, 18, 42, 'left', c.scoreStr.length > 8 ? 15 : 19);
 
     card(ctx, 126, 8, 108, 42);
-    label(ctx, world.levels.isBossLevel ? 'BOSS STAGE' : 'LEVEL', W / 2, 22, 'center');
+    const lv = world.levels;
+    label(ctx, lv.currentWave ? `LEVEL  -  WAVE ${lv.currentWave}/${WAVES_PER_LEVEL}` : 'LEVEL', W / 2, 22, 'center');
     value(ctx, String(world.level), W / 2, 43, 'center', 21, '#9fd0ff');
 
     card(ctx, 242, 8, 110, 42);
@@ -128,7 +129,7 @@ export class Hud {
       ctx.beginPath();
       ctx.roundRect(bx, 104, bw, 16, 8);
       ctx.stroke();
-      outlinedText(ctx, `DREADNOUGHT  ${fmt(boss.hp)} / ${fmt(boss.maxHp)}`, W / 2, 112.5, 10, '#fff', 800);
+      outlinedText(ctx, `${boss.big ? 'DREADNOUGHT' : 'WARDEN'}  ${fmt(boss.hp)} / ${fmt(boss.maxHp)}`, W / 2, 112.5, 10, '#fff', 800);
     }
 
     // --- power-up chips
@@ -167,21 +168,31 @@ export class Hud {
     const a = Math.min(1, k * 5, (1 - k) * 4);
     ctx.globalAlpha = clamp(a, 0, 1);
     const slide = (1 - Math.min(1, k * 6)) * 40;
-    outlinedText(ctx, title, W / 2 - slide, 250, 40, '#ffffff', 900);
+    outlinedText(ctx, title, W / 2 - slide, 250, title.length > 12 ? 27 : 40, '#ffffff', 900);
     if (sub) outlinedText(ctx, sub, W / 2 + slide, 288, 15, '#9fd0ff', 700);
     ctx.globalAlpha = 1;
   }
 
-  bossWarning(ctx, t) {
+  /** Full-screen alert shown before the wave-5 boss. */
+  bossWarning(ctx, t, big, wave) {
     const pulse = 0.55 + 0.45 * Math.sin(t * 12);
-    ctx.fillStyle = `rgba(255,30,60,${0.1 + 0.12 * pulse})`;
+    ctx.fillStyle = `rgba(255,30,60,${0.1 + 0.14 * pulse})`;
     ctx.fillRect(0, 0, W, 640);
-    ctx.fillStyle = `rgba(20,0,10,0.7)`;
-    ctx.fillRect(0, 214, W, 96);
+    // pulsing red edges
+    const edge = ctx.createLinearGradient(0, 0, W, 0);
+    edge.addColorStop(0, `rgba(255,20,50,${0.45 * pulse})`);
+    edge.addColorStop(0.18, "rgba(255,20,50,0)");
+    edge.addColorStop(0.82, "rgba(255,20,50,0)");
+    edge.addColorStop(1, `rgba(255,20,50,${0.45 * pulse})`);
+    ctx.fillStyle = edge;
+    ctx.fillRect(0, 0, W, 640);
+    ctx.fillStyle = "rgba(20,0,10,0.78)";
+    ctx.fillRect(0, 200, W, 126);
     ctx.fillStyle = `rgba(255,60,80,${0.5 + 0.5 * pulse})`;
-    ctx.fillRect(0, 214, W, 4);
-    ctx.fillRect(0, 306, W, 4);
-    outlinedText(ctx, 'WARNING', W / 2, 250, 44, `rgba(255,${90 + 100 * pulse | 0},100,1)`, 900);
-    outlinedText(ctx, 'MASSIVE ENEMY APPROACHING', W / 2, 288, 13, '#ffd0d6', 700);
+    ctx.fillRect(0, 200, W, 4);
+    ctx.fillRect(0, 322, W, 4);
+    outlinedText(ctx, "⚠ WARNING ⚠", W / 2, 236, 38, `rgba(255,${(90 + 100 * pulse) | 0},100,1)`, 900);
+    outlinedText(ctx, big ? "MASSIVE BOSS APPROACHING" : "BOSS APPROACHING", W / 2, 274, 15, "#ffd0d6", 800);
+    outlinedText(ctx, `FINAL WAVE ${wave}/${wave}  -  GET READY`, W / 2, 300, 12, "#ffb3bd", 700);
   }
 }

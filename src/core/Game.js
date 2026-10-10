@@ -51,6 +51,7 @@ export class Game {
     w.events.levelComplete = () => this.onLevelComplete();
     w.events.gameOver = () => this.onGameOver();
     w.events.bossWarning = () => this.onBossWarning();
+    w.events.wave = (n, total, name) => this.onWave(n, total, name);
 
     const opt = { signal: this.ac.signal };
     window.addEventListener('resize', () => this.renderer.resize(), opt);
@@ -190,11 +191,11 @@ export class Game {
       d.bestLevel = n;
       this.storage.save();
     }
-    const boss = n % BOSS_EVERY === 0;
+    const bigBoss = n % BOSS_EVERY === 0;
     this.audio.setIntense(false);
     this.banner = {
-      title: boss ? 'BOSS STAGE' : `LEVEL ${n}`,
-      sub: n === 1 ? 'Drag or use A / D to move - auto-fire is on' : boss ? 'Prepare for a massive enemy' : 'Destroy all enemies',
+      title: bigBoss ? `LEVEL ${n} - BOSS STAGE` : `LEVEL ${n}`,
+      sub: n === 1 ? 'Drag or use A / D to move - auto-fire is on' : '5 waves - a boss awaits at the end',
       t: 0,
       dur: 2.2,
     };
@@ -210,9 +211,16 @@ export class Game {
 
   onBossWarning() {
     this.state = 'bossIntro';
-    this.introTimer = 2.6;
+    this.introTimer = 3.2;
+    this.banner = null;
     this.audio.play('bossWarning');
     this.audio.setIntense(true);
+    this.fx.addShake(4);
+  }
+
+  onWave(n, total, name) {
+    this.banner = { title: `WAVE ${n}/${total}`, sub: name, t: 0, dur: 1.8, wave: true };
+    this.audio.play(n === total ? 'bossAttack' : 'wave');
   }
 
   onLevelComplete() {

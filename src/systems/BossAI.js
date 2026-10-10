@@ -14,7 +14,8 @@ export function createBoss(world) {
   b.ry = 44;
   b.x = W / 2;
   b.y = -90;
-  b.maxHp = b.hp = Math.round(1200 * (1 + 0.8 * (hpScaleFor(world.level) - 2)));
+  b.big = world.levels.bigBoss;
+  b.maxHp = b.hp = Math.round(300 * hpScaleFor(world.level) * (b.big ? 5 : 1));
   b.phase = 1;
   b.fireTimer = 2.2;
   b.altTimer = 4;

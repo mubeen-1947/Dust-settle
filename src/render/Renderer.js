@@ -1,4 +1,4 @@
-import { W, H } from '../config.js';
+import { W, H, WAVES_PER_LEVEL } from '../config.js';
 import { clamp, fmt } from '../core/math.js';
 import { buildSprites } from './Sprites.js';
 import { Background } from './Background.js';
@@ -79,7 +79,7 @@ export class Renderer {
     if (view.mode === 'play') {
       this.hud.draw(ctx, world, this.time);
       if (view.banner) this.hud.banner(ctx, view.banner.title, view.banner.sub, view.banner.k);
-      if (view.warning) this.hud.bossWarning(ctx, this.time);
+      if (view.warning) this.hud.bossWarning(ctx, this.time, world.levels.bigBoss, WAVES_PER_LEVEL);
     }
   }
 

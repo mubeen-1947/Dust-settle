@@ -26,7 +26,7 @@ export class World {
     this.grid = new Grid(48);
     this.formations = [];
     this.levels = new LevelManager(this);
-    this.events = { levelComplete() {}, gameOver() {}, bossWarning() {} };
+    this.events = { levelComplete() {}, gameOver() {}, bossWarning() {}, wave() {} };
     this.startRun();
   }
 
@@ -458,10 +458,10 @@ export class World {
       this.fx.addShake(14);
       this.fx.flash('#ffffff', 0.7);
       this.audio.play('explode', { big: 3 });
-      this.score += Math.round(5000 * (this.level / BOSS_EVERY));
+      this.score += Math.round((b.big ? 5000 : 1500) * (1 + this.level / BOSS_EVERY));
       this.kills++;
       this.levelKills++;
-      this.dropCoins(b.x, b.y, Math.min(70, 40 + tierOf(this.level) * 2), 140);
+      this.dropCoins(b.x, b.y, Math.min(70, (b.big ? 40 : 18) + tierOf(this.level) * 2), 140);
       this.dropPowerup(b.x, b.y);
       b.active = false;
       this.boss = null;

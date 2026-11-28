@@ -60,3 +60,30 @@ src/
 - **Planes:** 11 fighters - Falcon is free, the other 10 (Viper, Titan, Phantom, Nova, Aegis, Magnus, Striker, Comet, Eclipse, Omega) are unlocked with banked coins. Each has a trait (rapid fire, extra HP, piercing shots, extra bullet stream, level-start shield, coin magnet, big damage, crits...).
 - **Upgrades:** each owned plane has 4 upgrades (Damage, Fire Rate, Hull, Magnet), 10 levels each, bought with coins.
 - **Hangar:** open it from the main menu or from Settings > "Hangar - Planes & Upgrades". Coins from each run are banked when the run ends.
+
+## Web app, Android and iOS
+
+One codebase, three targets. Everything is built from `dist/` (`npm run build`).
+
+### Web app (PC / laptop / phone browser)
+- `npm run build`, then host the `dist/` folder on any static host (Netlify, Vercel, GitHub Pages, your own server, ...). It must be served over **HTTPS** for installing / offline use.
+- It is a PWA: Chrome/Edge show an install icon in the address bar (or Settings > **Install App** inside the game), Android Chrome offers "Add to Home screen", and on iOS Safari use Share > **Add to Home Screen**. After the first visit it also works offline.
+- Quick local check: `npm run build && npm run preview`.
+
+### Android app (APK / Play Store)
+Capacitor project is in `android/`. You need [Android Studio](https://developer.android.com/studio) (it brings the JDK + SDK).
+1. `npm run android` - builds the web app, syncs it into the project and opens Android Studio.
+2. In Android Studio: press Run to test on a device/emulator, or **Build > Generate Signed Bundle / APK** to make the release `.aab` / `.apk` for the Play Store.
+- Package name: `com.novarift.game` (change `appId` in `capacitor.config.json` *before* your first store upload).
+- The app is locked to portrait, full-screen and keeps the screen on.
+
+### iOS app (App Store)
+Capacitor project is in `ios/`. iOS builds require a **Mac with Xcode** and an Apple Developer account.
+1. On the Mac: `npm install`, then `npm run ios` (builds, syncs and opens Xcode).
+2. In Xcode set your **Team** under Signing & Capabilities, then Run on a device or **Product > Archive** to upload to App Store Connect.
+
+### After changing the game
+Run `npm run cap:sync` to copy the new build into both native projects. Icons/splash screens are generated from code: `npm run icons` then `npx capacitor-assets generate --android --ios`.
+
+### Tests
+`npm test` (gameplay), `node tests/pwa.mjs` (installable/offline build; run `npm run build` first).

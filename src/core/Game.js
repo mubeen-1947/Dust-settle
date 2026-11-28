@@ -47,6 +47,7 @@ export class Game {
       selectPlane: (id) => this.hangarAction(Hangar.selectPlane(this.storage.data, id), 'click'),
       buyUpgrade: (id, key) => this.hangarAction(Hangar.buyUpgrade(this.storage.data, id, key), 'coin'),
       click: () => this.audio.play('click'),
+      install: () => this.installApp(),
     });
 
     this.state = 'menu';
@@ -183,6 +184,24 @@ export class Game {
     this.ui.syncSettings(this.storage.settings);
     this.ui.setMenuStats(this.storage.data);
     this.ui.refreshHangar();
+  }
+
+  // ------------------------------------------------------------ install (PWA)
+  setInstallPrompt(evt) {
+    this.installEvt = evt;
+    this.ui.setInstallAvailable(!!evt);
+  }
+
+  async installApp() {
+    const evt = this.installEvt;
+    if (!evt) return;
+    evt.prompt();
+    try {
+      await evt.userChoice;
+    } catch {
+      /* dismissed */
+    }
+    this.setInstallPrompt(null); // a prompt can only be used once
   }
 
   // ------------------------------------------------------------ hangar

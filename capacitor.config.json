@@ -1,0 +1,13 @@
+{
+  "appId": "com.novarift.game",
+  "appName": "Nova Rift",
+  "webDir": "dist",
+  "backgroundColor": "#06041a",
+  "android": {
+    "allowMixedContent": false
+  },
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#06041a"
+  }
+}

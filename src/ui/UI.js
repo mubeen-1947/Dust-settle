@@ -153,9 +153,14 @@ export class UI {
       }
     });
     this.hangarLink = button("Hangar - Planes & Upgrades", "secondary", () => this.openHangar());
-    card.append(this.hangarLink, this.resetBtn, button("Back", "primary", () => this.closeSettings()));
+    this.installBtn = button("Install App", "secondary gone", () => this.hd.install());
+    card.append(this.hangarLink, this.installBtn, this.resetBtn, button("Back", "primary", () => this.closeSettings()));
     el.appendChild(card);
     this.mount('settings', el);
+  }
+
+  setInstallAvailable(on) {
+    this.installBtn.classList.toggle('gone', !on);
   }
 
   disarmReset() {

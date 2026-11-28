@@ -13,6 +13,8 @@ export const WAVES_PER_LEVEL = 5; // waves 1-4 formations, wave 5 boss
 
 export const PLAYER = {
   y: H - 108,
+  minY: 300, // how far forward the ship may fly
+  maxY: H - 50, // how far back
   rx: 15,
   ry: 20,
   maxHp: 6,
@@ -20,6 +22,7 @@ export const PLAYER = {
   invuln: 1.5,
   followRate: 16, // pointer smoothing (higher = snappier)
   keySpeed: 360,
+  keySpeedY: 290,
   baseFireRate: 8,
   bulletSpeed: 640,
 };

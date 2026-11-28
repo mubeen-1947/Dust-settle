@@ -53,7 +53,7 @@ export class HangarScreen {
     next.appendChild(chevron('M9 5l7 7-7 7'));
     next.addEventListener('click', () => this.step(1));
     const view = h('div', 'plane-view');
-    this.canvas = h('canvas', 'plane-canvas', null, { width: 168, height: 192, 'aria-hidden': 'true' });
+    this.canvas = h('canvas', 'plane-canvas', null, { width: 336, height: 384, 'aria-hidden': 'true' });
     this.lock = h('div', 'lock-badge', 'LOCKED');
     view.append(this.canvas, this.lock);
     stage.append(prev, view, next);

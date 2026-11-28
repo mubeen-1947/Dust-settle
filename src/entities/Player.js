@@ -9,6 +9,9 @@ export class Player {
     this.x = W / 2;
     this.y = PLAYER.y;
     this.vx = 0;
+    this.vy = 0;
+    this.firing = false;
+    this.glow = 'p0';
     this.rx = PLAYER.rx;
     this.ry = PLAYER.ry;
     this.hp = PLAYER.startHp;

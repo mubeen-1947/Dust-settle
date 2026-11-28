@@ -132,7 +132,7 @@ export class UI {
     const card = h('div', 'card');
     card.appendChild(h('h2', 'title', 'SETTINGS'));
     this.switches = {};
-    for (const [key, label] of [['music', 'Music'], ['sfx', 'Sound Effects'], ['shake', 'Screen Shake']]) {
+    for (const [key, label] of [['music', 'Music'], ['sfx', 'Sound Effects'], ['shake', 'Screen Shake'], ['hq', 'High Quality Graphics']]) {
       const row = h('div', 'toggle-row');
       row.appendChild(h('span', 'toggle-label', label));
       const sw = h('button', 'switch', null, { type: 'button', role: 'switch', 'aria-checked': 'true', 'aria-label': label });

@@ -28,6 +28,7 @@ export class Enemy {
     this.fireTimer = 3;
     this.diveTimer = 0;
     this.isBoss = false;
+    this.big = false;
     this.phase = 1;
     this.dying = false;
     this.scale = 1;

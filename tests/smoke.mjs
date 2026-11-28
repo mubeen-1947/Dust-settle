@@ -18,7 +18,7 @@ const CHROME = [
 
 const server = await createServer({ root, logLevel: 'error', server: { port: 5199, strictPort: true } });
 await server.listen();
-const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const errors = [];
 let failed = false;
 const check = (cond, msg) => {
@@ -30,15 +30,34 @@ const check = (cond, msg) => {
 
 try {
   const page = await browser.newPage();
-  await page.setViewport({ width: 390, height: 780, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await page.setViewport({ width: 390, height: 780, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.on('console', (m) => {
     if (m.type() === 'error' || m.type() === 'warning') errors.push(`console.${m.type()}: ${m.text()}`);
   });
+  // software WebGL is slow: use the light graphics path unless a test sets its own save,
+  // and keep drawing off except while taking screenshots
+  await page.evaluateOnNewDocument(() => {
+    window.__noRender = true;
+    if (!localStorage.getItem('nova-rift:v1')) localStorage.setItem('nova-rift:v1', JSON.stringify({ settings: { hq: false } }));
+  });
   await page.goto('http://localhost:5199/', { waitUntil: 'load' });
-  await page.waitForFunction('window.__game');
+  await page.waitForFunction('window.__game', { timeout: 90000 });
   const G = (expr) => page.evaluate(`(() => { const g = window.__game, w = g.world; return ${expr}; })()`);
-  const shot = (n) => page.screenshot({ path: path.join(shots, n + '.png') });
+  const until = async (expr, ms = 25000) => {
+    try {
+      await page.waitForFunction(`(() => { const g = window.__game, w = g.world; return ${expr}; })()`, { timeout: ms, polling: 100 });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const shot = async (n) => {
+    await page.evaluate('window.__game.renderEnabled = true');
+    await sleep(900);
+    await page.screenshot({ path: path.join(shots, n + '.png') });
+    await page.evaluate('window.__game.renderEnabled = false');
+  };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   await sleep(600);
@@ -48,26 +67,70 @@ try {
   await page.click('.menu .btn.big');
   await sleep(300);
   check((await G('g.state')) === 'playing', 'Play starts the game');
-  // touch drag
-  const cdp = await page.createCDPSession();
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y: 600 }] });
-  for (let i = 0; i < 10; i++) {
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 195 - i * 12, y: 600 }] });
-    await sleep(30);
-  }
-  const x0 = await G('w.player.x');
-  check(x0 < 170, `touch drag moves the ship left (x=${x0.toFixed(0)})`);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  // ---- controls
+  // 1) mouse never steers or fires
   await sleep(2600);
+  const m0 = await G('({ x: w.player.x, y: w.player.y, f: g.input.firing })');
+  await page.mouse.move(40, 300);
+  await page.mouse.move(350, 200);
+  await page.mouse.down();
+  await sleep(300);
+  const m1 = await G('({ x: w.player.x, y: w.player.y, f: g.input.firing, b: w.bullets.active.length })');
+  await page.mouse.up();
+  check(m1.x === m0.x && m1.y === m0.y && !m1.f && m1.b === 0, 'mouse cursor does not move or fire the ship ' + JSON.stringify([m0, m1]));
   await shot('02-level1');
   check((await G('w.enemies.active.length')) > 0, 'enemies spawned');
-  check((await G('w.bullets.active.length')) > 0, 'player bullets firing');
 
-  // keyboard
-  await page.keyboard.down('d');
-  await sleep(400);
-  await page.keyboard.up('d');
-  check((await G('w.player.x')) > x0 + 40, 'D key moves ship right');
+  // 2) SPACE fires only while held
+  await page.keyboard.down('Space');
+  await sleep(500);
+  check((await G('g.input.firing && w.bullets.active.length > 0')), 'holding SPACE fires');
+  await page.keyboard.up('Space');
+  await sleep(1500);
+  check((await G('!g.input.firing && w.bullets.active.length === 0')), 'releasing SPACE stops firing');
+
+  // 3) arrow keys fly the ship in all four directions
+  const pos = () => G('({ x: w.player.x, y: w.player.y })');
+  const hold = async (key, ms) => {
+    await page.keyboard.down(key);
+    await sleep(ms);
+    await page.keyboard.up(key);
+  };
+  const k0 = await pos();
+  await hold('ArrowRight', 500);
+  const k1 = await pos();
+  check(k1.x > k0.x + 40 && Math.abs(k1.y - k0.y) < 2, 'ArrowRight moves right');
+  await hold('ArrowLeft', 500);
+  const k2 = await pos();
+  check(k2.x < k1.x - 40, 'ArrowLeft moves left');
+  await hold('ArrowUp', 500);
+  const k3 = await pos();
+  check(k3.y < k2.y - 40, 'ArrowUp flies forward (' + k2.y.toFixed(0) + ' -> ' + k3.y.toFixed(0) + ')');
+  await hold('ArrowDown', 600);
+  const k4 = await pos();
+  check(k4.y > k3.y + 40, 'ArrowDown flies backward');
+  await hold('ArrowUp', 2500);
+  check((await G('w.player.y')) >= 299, 'forward flight is limited to the play area');
+
+  // 4) touch: touch = fire, drag = move, lift = stop
+  await page.evaluate('(() => { const g = window.__game; g.world.player.x = 180; g.world.player.y = 532; })()');
+  await sleep(100);
+  const cdp = await page.createCDPSession();
+  const before = await pos();
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y: 600 }] });
+  await sleep(150);
+  check((await G('g.input.firing')), 'touching the screen starts firing');
+  for (let i = 0; i < 10; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 195 - i * 12, y: 600 - i * 6 }] });
+    await sleep(40);
+  }
+  await sleep(300);
+  const after = await pos();
+  check(after.x < before.x - 30 && after.y < before.y - 15, 'touch drag moves the ship (dx=' + (after.x - before.x).toFixed(0) + ', dy=' + (after.y - before.y).toFixed(0) + ')');
+  check((await G('g.input.firing && w.bullets.active.length > 0')), 'still firing while the finger is down');
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await sleep(1400);
+  check((await G('!g.input.firing && w.bullets.active.length === 0')), 'lifting the finger stops firing');
 
   // pause / resume
   await page.keyboard.press('p');
@@ -82,7 +145,7 @@ try {
     while (Date.now() - t0 < ms) {
       await page.evaluate(`(() => { const w = window.__game.world; let best = null;
         for (const e of w.enemies.active) if (!best || e.y > best.y) best = e;
-        const inp = window.__game.input; inp.axis = 0; inp.targetX = best ? best.x : 180; w.player.invuln = 5; })()`);
+        const inp = window.__game.input; inp.axisX = 0; inp.axisY = 0; inp.firing = true; inp.targetX = best ? best.x : 180; inp.targetY = w.player.y; w.player.invuln = 5; })()`);
       await sleep(100);
     }
   };
@@ -115,6 +178,9 @@ try {
   await page.evaluate("window.__game.play()");
   await sleep(300);
 
+  // formations: no firing, shielded ship so only spawning is being tested
+  await page.evaluate("(() => { const g = window.__game; g.input.firing = false; g.input.targetX = null; g.world.buffs.shield = 999; })()");
+
   // each formation visual
   for (const k of ['circle', 'arc', 'spiral', 'wave', 'v', 'random', 'line']) {
     await page.evaluate(`(() => { const w = window.__game.world; w.enemies.clear(); w.formations.length = 0; w.levels.waveIndex = 99; w.spawnFormation('${k}', 14); })()`);
@@ -131,8 +197,8 @@ try {
 
   // level completion -> next level screen
   await page.evaluate(`(() => { const w = window.__game.world; w.enemies.clear(); w.formations.length = 0; w.levels.waveIndex = 99; w.levels.bossState = 'active'; w.levels.bossDefeated = true; })()`);
-  await sleep(2200);
-  check((await G('g.state')) === 'levelcomplete', 'level completes');
+  await until("g.state === 'levelcomplete'");
+  check((await G('g.state')) === 'levelcomplete', 'level completes (state=' + (await G('g.state')) + ', boss=' + (await G('!!w.boss')) + ', enemies=' + (await G('w.enemyCount')) + ')');
   await shot('06-levelcomplete');
   await page.click('.panel:not(.hidden) .btn.primary');
   check((await G('w.level')) === 2, 'next level starts');
@@ -141,10 +207,10 @@ try {
   await page.evaluate(`(() => { const g = window.__game; g.world.startLevel(5); g.banner = null; })()`);
   await sleep(500);
   await page.evaluate(`(() => { const w = window.__game.world; w.levels.waveIndex = 99; w.levels.delay = 0; w.player.hp = 5; })()`);
-  await sleep(2300);
+  await until("g.state === 'bossIntro'");
   check((await G('g.state')) === 'bossIntro', 'boss warning state');
   await shot('07-boss-warning');
-  await sleep(3200);
+  await until("g.state === 'boss' && !!w.boss");
   check((await G('g.state')) === 'boss' && (await G('!!w.boss')), 'boss battle begins');
   for (let phase = 0; phase < 3; phase++) {
     await page.evaluate(`(() => { const w = window.__game.world; w.player.invuln = 99; w.player.x = 20; window.__game.input.targetX = 20; if (w.boss) w.boss.hp = w.boss.maxHp * [0.9, 0.5, 0.3][${phase}]; })()`);
@@ -152,13 +218,13 @@ try {
     await shot('08-boss-phase' + (phase + 1));
   }
   await page.evaluate(`(() => { const w = window.__game.world; w.player.invuln = 99; w.damageEnemy(w.boss, 1e9, w.boss.x, w.boss.y); })()`);
-  await sleep(6000);
+  await until("g.state === 'levelcomplete'", 40000);
   check((await G('g.state')) === 'levelcomplete', 'boss defeat completes level');
   await shot('09-boss-defeated');
 
   // game over
-  await page.evaluate(`(() => { const g = window.__game; g.nextLevel(); g.world.player.invuln = 0; g.world.player.hp = 1; g.world.hurtPlayer(); })()`);
-  await sleep(2400);
+  await page.evaluate(`(() => { const g = window.__game; g.nextLevel(); g.world.buffs.shield = 0; g.world.player.invuln = 0; g.world.player.hp = 1; g.world.hurtPlayer(); })()`);
+  await until("g.state === 'gameover'");
   check((await G('g.state')) === 'gameover', 'game over reached');
   await shot('10-gameover');
   await page.click('.panel:not(.hidden) .btn.secondary');
@@ -172,11 +238,11 @@ try {
   for (const n of [1, 2, 3, 4, 5]) {
     await page.evaluate("(() => { const g = window.__game; g.beginLevel(" + n + "); })()");
     await sleep(1700);
-    themes.push(await G("g.renderer.bg.name + '#' + g.renderer.bg.themeIndex"));
+    themes.push(await G("g.renderer.stageName + '#' + g.renderer.themeIndex"));
     if (n === 3 || n === 4) await shot("14-stage-" + n);
   }
   check(new Set(themes).size === 5, "each level has a different stage: " + themes.join(" | "));
-  check((await G("g.banner === null || g.banner.stage === g.renderer.bg.name")), "level banner shows the stage name");
+  check((await G("g.banner === null || g.banner.wave === true || g.banner.stage === g.renderer.stageName")), "level banner shows the stage name");
   await page.evaluate("window.__game.toMenu()");
   await sleep(300);
 
@@ -232,7 +298,7 @@ try {
   await page.evaluate("window.__game.toMenu()");
 
   // contact sheet of all 11 plane sprites
-  const sheet = await page.evaluate("(() => { const S = window.__game.renderer.sprites.planes; const c = document.createElement('canvas'); c.width = 56 * 2 * 6; c.height = 64 * 2 * 2; const x = c.getContext('2d'); x.fillStyle = '#0a0720'; x.fillRect(0, 0, c.width, c.height); S.forEach((s, i) => x.drawImage(s, (i % 6) * 112, Math.floor(i / 6) * 128)); return c.toDataURL('image/png'); })()");
+  const sheet = await page.evaluate("(() => { const S = window.__game.renderer.previews; const c = document.createElement('canvas'); c.width = 168 * 6; c.height = 192 * 2; const x = c.getContext('2d'); x.fillStyle = '#0a0720'; x.fillRect(0, 0, c.width, c.height); S.forEach((s, i) => x.drawImage(s, (i % 6) * 168, Math.floor(i / 6) * 192, 168, 192)); return c.toDataURL('image/png'); })()");
   (await import("node:fs")).writeFileSync(path.join(shots, "19-all-planes.png"), Buffer.from(sheet.split(",")[1], "base64"));
 
   // tampered save is sanitised
@@ -253,7 +319,7 @@ try {
   // continue button + high-level balance
   check((await page.evaluate('document.querySelector(".menu .btn.secondary:not(.gone)").textContent')).startsWith("Continue"), "menu offers Continue from checkpoint");
   await page.evaluate('window.__game.play(5000)');
-  await sleep(2600);
+  await sleep(4200);
   const hi = await G("({ lvl: w.level, hits: Math.ceil(w.enemies.active.filter(e=>!e.isBoss)[0]?.maxHp / Math.ceil((2+w.player.weaponLevel)*(1+(w.hpScale-1)*0.35))), maxHp: Math.max(0,...w.enemies.active.map(e=>e.maxHp)) })");
   check(hi.lvl === 5000 && hi.hits >= 1 && hi.hits <= 8, "level 5000 hits-to-kill sane: " + JSON.stringify(hi));
   await autopilot(5000);
@@ -262,7 +328,7 @@ try {
 
   // victory screen
   await page.evaluate(`(() => { const g = window.__game; g.play(); g.world.startLevel(10000); g.world.levels.waveIndex = 99; g.world.levels.bossDefeated = true; })()`);
-  await sleep(2500);
+  await until("g.state === 'victory'");
   check((await G('g.state')) === 'victory', 'victory reached');
   await shot('11-victory');
 

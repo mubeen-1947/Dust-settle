@@ -1,6 +1,6 @@
 import { W, hpScaleFor, tierOf } from '../config.js';
 
-const HOVER_Y = 150;
+const HOVER_Y = 165;
 
 export function createBoss(world) {
   const b = world.enemies.get();
@@ -10,11 +10,12 @@ export function createBoss(world) {
   b.type = 'boss';
   b.def = { score: 0, coinChance: 0, coins: 0, powerChance: 0, shoots: false };
   b.mode = 'boss';
-  b.rx = 74;
-  b.ry = 44;
+  b.big = world.levels.bigBoss;
+  b.scale = b.big ? 1 : 0.8; // visual + hitbox size
+  b.rx = 150 * b.scale;
+  b.ry = 64 * b.scale;
   b.x = W / 2;
   b.y = -90;
-  b.big = world.levels.bigBoss;
   b.maxHp = b.hp = Math.round(300 * hpScaleFor(world.level) * (b.big ? 5 : 1));
   b.phase = 1;
   b.fireTimer = 2.2;
@@ -46,7 +47,7 @@ export function updateBoss(world, b, dt) {
   }
 
   const speed = ph === 1 ? 0.55 : ph === 2 ? 0.8 : 1.05;
-  b.x = W / 2 + Math.sin(b.t * speed) * 96;
+  b.x = W / 2 + Math.sin(b.t * speed) * 70;
   b.y = HOVER_Y + Math.sin(b.t * 1.3) * 8;
   if (!world.player.alive) return;
 
@@ -59,9 +60,9 @@ export function updateBoss(world, b, dt) {
   if (ph === 1) {
     if (b.fireTimer <= 0) {
       b.fireTimer = 1.5;
-      for (let k = -1; k <= 1; k++) world.spawnEnemyBullet(b.x, b.y + 44, aim + k * 0.2, sp + 30);
-      world.spawnEnemyBullet(b.x - 54, b.y + 22, down, sp);
-      world.spawnEnemyBullet(b.x + 54, b.y + 22, down, sp);
+      for (let k = -1; k <= 1; k++) world.spawnEnemyBullet(b.x, b.y + 50, aim + k * 0.2, sp + 30);
+      world.spawnEnemyBullet(b.x - b.rx * 0.7, b.y + 20, down, sp);
+      world.spawnEnemyBullet(b.x + b.rx * 0.7, b.y + 20, down, sp);
       world.audio.play('bossAttack');
     }
   } else if (ph === 2) {

@@ -1,11 +1,20 @@
 import { STORAGE_KEY, PLANE_IDS, UPGRADE_KEYS, MAX_UPGRADE } from '../config.js';
 import { clamp } from './math.js';
 
+/** Phones default to the lighter graphics path (no bloom, lower resolution). */
+function isTouchDevice() {
+  try {
+    return window.matchMedia('(pointer: coarse)').matches;
+  } catch {
+    return false;
+  }
+}
+
 const DEFAULTS = {
   highScore: 0,
   bestLevel: 1,
   totalCoins: 0,
-  settings: { music: true, sfx: true, shake: true },
+  settings: { music: true, sfx: true, shake: true, hq: !isTouchDevice() },
   planes: { owned: ['falcon'], selected: 'falcon', upgrades: {} },
 };
 
@@ -33,6 +42,7 @@ export class Storage {
       this.data.settings.music = bool(s.music, true);
       this.data.settings.sfx = bool(s.sfx, true);
       this.data.settings.shake = bool(s.shake, true);
+      this.data.settings.hq = bool(s.hq, DEFAULTS.settings.hq);
     } catch {
       /* corrupt or unavailable storage: fall back to defaults */
     }

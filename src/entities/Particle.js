@@ -9,6 +9,8 @@ export class Particle {
     this.y = 0;
     this.vx = 0;
     this.vy = 0;
+    this.h = 0.5; // height above the play plane (world units, 3D only)
+    this.vh = 0;
     this.life = 0;
     this.max = 1;
     this.size = 4;

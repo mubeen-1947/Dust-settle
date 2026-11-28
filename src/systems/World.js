@@ -220,28 +220,44 @@ export class World {
 
   updatePlayer(dt, input) {
     const p = this.player;
-    const prev = p.x;
-    if (input.axis !== 0) p.x += input.axis * PLAYER.keySpeed * this.stats.speed * dt;
-    else if (input.targetX !== null) p.x += (input.targetX - p.x) * damp(PLAYER.followRate * this.stats.speed, dt);
+    const px = p.x;
+    const py = p.y;
+    const sp = this.stats.speed;
+    if (input.axisX !== 0 || input.axisY !== 0) {
+      p.x += input.axisX * PLAYER.keySpeed * sp * dt;
+      p.y += input.axisY * PLAYER.keySpeedY * sp * dt;
+    } else if (input.targetX !== null) {
+      const k = damp(PLAYER.followRate * sp, dt);
+      p.x += (input.targetX - p.x) * k;
+      p.y += (input.targetY - p.y) * k;
+    }
     p.x = clamp(p.x, 24, W - 24);
-    p.vx = (p.x - prev) / Math.max(dt, 1e-4);
+    p.y = clamp(p.y, PLAYER.minY, PLAYER.maxY);
+    p.vx = (p.x - px) / Math.max(dt, 1e-4);
+    p.vy = (p.y - py) / Math.max(dt, 1e-4);
     p.t += dt;
     p.invuln = Math.max(0, p.invuln - dt);
     p.muzzle = Math.max(0, p.muzzle - dt * 8);
 
     p.engineTimer -= dt;
     if (p.engineTimer <= 0) {
-      p.engineTimer = 0.03;
-      this.fx.engine(p.x - 5, p.y + 24, p.vx, p.glow);
-      this.fx.engine(p.x + 5, p.y + 24, p.vx, p.glow);
+      p.engineTimer = 0.022;
+      p.engineTick = (p.engineTick || 0) + 1;
+      const fire = p.engineTick % 3 === 0 ? p.glow : p.engineTick % 3 === 1 ? 'orange' : 'yellow';
+      this.fx.engine(p.x - 5, p.y + 40, p.vx, fire);
+      this.fx.engine(p.x + 5, p.y + 40, p.vx, fire === 'orange' ? 'yellow' : 'orange');
     }
 
     const rate = PLAYER.baseFireRate * this.stats.fireRate * (this.buffs.rapid > 0 ? 1.7 : 1);
-    p.fireTimer -= dt;
-    while (p.fireTimer <= 0) {
-      p.fireTimer += 1 / rate;
-      this.firePlayer();
-    }
+    // Fire only while the trigger (Space / touch) is held; the cooldown keeps running when released.
+    if (input.firing) {
+      p.fireTimer -= dt;
+      while (p.fireTimer <= 0) {
+        p.fireTimer += 1 / rate;
+        this.firePlayer();
+      }
+    } else p.fireTimer = Math.max(0, p.fireTimer - dt);
+    p.firing = input.firing;
   }
 
   firePlayer() {

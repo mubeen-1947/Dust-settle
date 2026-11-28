@@ -11,6 +11,7 @@ export class Effects {
     this.shakeEnabled = true;
     this.flashAlpha = 0;
     this.flashColor = '#ff3355';
+    this.boom = null;
   }
 
   clear() {
@@ -36,6 +37,8 @@ export class Effects {
     p.y = y;
     p.vx = Math.cos(angle) * speed;
     p.vy = Math.sin(angle) * speed;
+    p.h = 0.5;
+    p.vh = rand(-0.8, 0.8) * speed * 0.03;
     p.life = p.max = life;
     p.size = size;
     p.grow = 0;
@@ -57,11 +60,14 @@ export class Effects {
     if (p) {
       p.vy = rand(90, 170);
       p.vx = rand(-10, 10) - vx * 0.1;
+      p.vh = rand(-0.2, 0.2);
+      p.h = 0.25;
       p.drag = 1;
     }
   }
 
   explosion(x, y, size = 1) {
+    this.boom = { x, y, size, t: 0 }; // drives a dynamic light flash in the 3D scene
     const n = Math.floor(10 + size * 10);
     this.spark(x, y, 'white', 0, 0.16, 40 * size + 20);
     this.spark(x, y, 'orange', 0, 0.3, 55 * size + 25);
@@ -97,8 +103,10 @@ export class Effects {
       const d = 1 - Math.min(1, p.drag * dt);
       p.vx *= d;
       p.vy *= d;
+      p.vh *= d;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
+      p.h += p.vh * dt;
       p.size += p.grow * dt;
       p.rot += p.vr * dt;
       if (p.kind === P_DEBRIS) p.vy += 120 * dt;
@@ -113,5 +121,9 @@ export class Effects {
     this.shake -= this.shake * Math.min(1, 7 * dt) + dt * 2;
     if (this.shake < 0) this.shake = 0;
     this.flashAlpha = Math.max(0, this.flashAlpha - dt * 1.4);
+    if (this.boom) {
+      this.boom.t += dt;
+      if (this.boom.t > 0.5) this.boom = null;
+    }
   }
 }

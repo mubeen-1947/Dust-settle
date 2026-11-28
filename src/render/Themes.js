@@ -1,6 +1,3 @@
-import { W, H } from '../config.js';
-import { TAU } from '../core/math.js';
-
 /**
  * Stage themes. Level N uses theme (N-1) % THEMES.length, so the scenery
  * changes every level. `sky` = 4 gradient stops top->bottom, `blobs` = nebula
@@ -20,87 +17,5 @@ export const THEMES = [
   { name: 'Cosmic Dawn', sky: ['#1a0a30', '#5a2a70', '#b04a7a', '#3a1a50'], tint: '#fff0e0', blobs: [[90, 120, 200, 'rgba(255,150,120,0.30)'], [290, 300, 200, 'rgba(255,200,100,0.22)'], [110, 500, 200, 'rgba(120,120,255,0.26)']], feature: { type: 'sun', x: 280, y: 560, r: 80, c: ['#fff8d0', '#ffb070', '#b04a7a'] } },
   { name: 'Void Gate', sky: ['#05051a', '#14145a', '#2a2a9a', '#0a0a34'], tint: '#e8e8ff', blobs: [[180, 150, 220, 'rgba(120,120,255,0.30)'], [80, 400, 190, 'rgba(255,255,255,0.10)'], [290, 480, 200, 'rgba(160,90,255,0.26)']], feature: { type: 'ring', x: 180, y: 110, r: 36, c: ['#ffffff', '#9a9aff', '#2a2a8a'], ring: 'rgba(255,255,255,0.6)' } },
 ];
-
-function drawFeature(g, f) {
-  g.save();
-  if (f.type === 'sun') {
-    const halo = g.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r * 3);
-    halo.addColorStop(0, f.c[1] + 'cc');
-    halo.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = halo;
-    g.fillRect(0, 0, W, H);
-    const body = g.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r);
-    body.addColorStop(0, f.c[0]);
-    body.addColorStop(0.6, f.c[1]);
-    body.addColorStop(1, f.c[2]);
-    g.fillStyle = body;
-    g.beginPath();
-    g.arc(f.x, f.y, f.r, 0, TAU);
-    g.fill();
-  } else {
-    if (f.type === 'ring') {
-      g.translate(f.x, f.y);
-      g.rotate(-0.35);
-      g.translate(-f.x, -f.y);
-      g.strokeStyle = f.ring;
-      g.lineWidth = 5;
-      g.beginPath();
-      g.ellipse(f.x, f.y, f.r * 1.9, f.r * 0.5, 0, Math.PI, TAU); // back half
-      g.stroke();
-    }
-    const atm = g.createRadialGradient(f.x, f.y, f.r * 0.9, f.x, f.y, f.r * 1.5);
-    atm.addColorStop(0, f.c[1] + '66');
-    atm.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = atm;
-    g.beginPath();
-    g.arc(f.x, f.y, f.r * 1.5, 0, TAU);
-    g.fill();
-    const body = g.createRadialGradient(f.x - f.r * 0.4, f.y - f.r * 0.4, f.r * 0.1, f.x, f.y, f.r);
-    body.addColorStop(0, f.c[0]);
-    body.addColorStop(0.55, f.c[1]);
-    body.addColorStop(1, f.c[2]);
-    g.fillStyle = body;
-    g.beginPath();
-    g.arc(f.x, f.y, f.r, 0, TAU);
-    g.fill();
-    if (f.type === 'ring') {
-      g.strokeStyle = f.ring;
-      g.lineWidth = 5;
-      g.beginPath();
-      g.ellipse(f.x, f.y, f.r * 1.9, f.r * 0.5, 0, 0, Math.PI); // front half
-      g.stroke();
-    }
-  }
-  g.restore();
-}
-
-/** Renders a theme to two offscreen canvases: static sky (+feature) and a tileable nebula. */
-export function buildTheme(theme) {
-  const base = document.createElement('canvas');
-  base.width = W * 2;
-  base.height = H * 2;
-  let g = base.getContext('2d');
-  g.scale(2, 2);
-  const lg = g.createLinearGradient(0, 0, 0, H);
-  theme.sky.forEach((c, i) => lg.addColorStop(i / (theme.sky.length - 1), c));
-  g.fillStyle = lg;
-  g.fillRect(0, 0, W, H);
-  if (theme.feature) drawFeature(g, theme.feature);
-
-  const nebula = document.createElement('canvas');
-  nebula.width = W;
-  nebula.height = H;
-  g = nebula.getContext('2d');
-  for (const [x, y, r, col] of theme.blobs) {
-    for (const dy of [-H, 0, H]) {
-      const gr = g.createRadialGradient(x, y + dy, 0, x, y + dy, r);
-      gr.addColorStop(0, col);
-      gr.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = gr;
-      g.fillRect(0, 0, W, H);
-    }
-  }
-  return { base, nebula, tint: theme.tint, name: theme.name };
-}
 
 export const themeForLevel = (level) => (Math.max(1, level) - 1) % THEMES.length;

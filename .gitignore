@@ -2,3 +2,5 @@ node_modules
 dist
 *.log
 tests/shots
+tests/last-run.log
+tests/peek.log

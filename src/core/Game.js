@@ -10,20 +10,24 @@ import { themeForLevel } from '../render/Themes.js';
 import * as Hangar from './Hangar.js';
 
 const PLAY_STATES = new Set(['playing', 'bossIntro', 'boss']);
-const MAX_DT = 0.05;
+const MAX_FRAME = 0.25; // longest real frame we simulate (slower frames just run slower)
+const STEP = 1 / 30; // simulation sub-step: keeps physics stable at any frame rate
 
 /** Orchestrates the state machine, the game loop and all subsystems. */
 export class Game {
-  constructor(canvas, stage) {
+  constructor(glCanvas, hudCanvas, stage) {
     this.ac = new AbortController();
     this.storage = new Storage();
     this.audio = new AudioManager(this.storage.settings);
     this.fx = new Effects();
     this.fx.shakeEnabled = this.storage.settings.shake;
     this.world = new World(this.fx, this.audio);
-    this.renderer = new Renderer(canvas, stage);
-    this.input = new InputController(canvas, () => this.world.player.x, {
+    this.renderer = new Renderer(glCanvas, hudCanvas, stage);
+    this.renderer.setQuality(this.storage.settings.hq);
+    this.touch = matchMedia('(pointer: coarse)').matches;
+    this.input = new InputController(hudCanvas, () => this.world.player, {
       gesture: () => this.onGesture(),
+      isPlaying: () => PLAY_STATES.has(this.state),
       pause: () => (this.state === 'paused' ? this.resume() : this.pause()),
     });
     this.ui = new UI(stage, {
@@ -38,7 +42,7 @@ export class Game {
       setting: (k, v) => this.setSetting(k, v),
       resetProgress: () => this.resetProgress(),
       data: () => this.storage.data,
-      planeSprite: (i) => this.renderer.sprites.planes[i],
+      planeSprite: (i) => this.renderer.planePreview(i),
       buyPlane: (id) => this.hangarAction(Hangar.buyPlane(this.storage.data, id), 'powerup'),
       selectPlane: (id) => this.hangarAction(Hangar.selectPlane(this.storage.data, id), 'click'),
       buyUpgrade: (id, key) => this.hangarAction(Hangar.buyUpgrade(this.storage.data, id, key), 'coin'),
@@ -53,6 +57,7 @@ export class Game {
     this.audioReady = false;
     this.raf = 0;
     this.last = 0;
+    this.renderEnabled = true; // tests switch drawing off to simulate quickly in software WebGL
     this.frame = this.frame.bind(this);
 
     const w = this.world;
@@ -99,10 +104,11 @@ export class Game {
   // ------------------------------------------------------------ loop
   frame(now) {
     this.raf = requestAnimationFrame(this.frame);
-    const dt = Math.min(MAX_DT, Math.max(0, (now - this.last) / 1000));
+    const dt = Math.min(MAX_FRAME, Math.max(0, (now - this.last) / 1000));
     this.last = now;
-    this.update(dt);
-    this.render();
+    const steps = Math.max(1, Math.ceil(dt / STEP));
+    for (let i = 0; i < steps; i++) this.update(dt / steps);
+    if (this.renderEnabled) this.render(dt);
   }
 
   update(dt) {
@@ -127,9 +133,10 @@ export class Game {
     }
   }
 
-  render() {
+  render(dt = 1 / 60) {
     const s = this.state;
     this.renderer.render({
+      dt,
       world: this.world,
       mode: s === 'menu' ? 'menu' : 'play',
       banner: this.banner && { title: this.banner.title, sub: this.banner.sub, stage: this.banner.stage, k: this.banner.t / this.banner.dur },
@@ -159,6 +166,7 @@ export class Game {
     if (key === 'music') this.audio.setMusic(value);
     else if (key === 'sfx') this.audio.setSfx(value);
     else if (key === 'shake') this.fx.shakeEnabled = value;
+    else if (key === 'hq') this.renderer.setQuality(value);
     this.storage.save();
     this.ui.syncSettings(s);
     this.audio.play('click');
@@ -170,6 +178,7 @@ export class Game {
     this.audio.setMusic(true);
     this.audio.setSfx(true);
     this.fx.shakeEnabled = true;
+    this.renderer.setQuality(this.storage.settings.hq);
     this.applyLoadout();
     this.ui.syncSettings(this.storage.settings);
     this.ui.setMenuStats(this.storage.data);
@@ -220,7 +229,7 @@ export class Game {
 
   beginLevel(n) {
     this.world.startLevel(n);
-    this.renderer.bg.setTheme(themeForLevel(n));
+    this.renderer.setTheme(themeForLevel(n));
     const d = this.storage.data;
     if (n > d.bestLevel) {
       d.bestLevel = n;
@@ -230,8 +239,8 @@ export class Game {
     this.audio.setIntense(false);
     this.banner = {
       title: bigBoss ? `LEVEL ${n} - BOSS STAGE` : `LEVEL ${n}`,
-      sub: n === 1 ? 'Drag or use A / D to move - auto-fire is on' : '5 waves - a boss awaits at the end',
-      stage: this.renderer.bg.name,
+      sub: n === 1 ? (this.touch ? 'Touch & hold to fire - drag to fly' : 'Arrow keys to fly - hold SPACE to fire') : '5 waves - a boss awaits at the end',
+      stage: this.renderer.stageName,
       t: 0,
       dur: 2.4,
     };
@@ -330,7 +339,7 @@ export class Game {
     this.bankProgress();
     this.state = 'menu';
     this.applyLoadout();
-    this.renderer.bg.setTheme(0);
+    this.renderer.setTheme(0);
     this.banner = null;
     this.audio.setIntense(false);
     this.audio.resume();
